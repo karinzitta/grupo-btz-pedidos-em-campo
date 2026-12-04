@@ -8,23 +8,20 @@ part of 'app_router.dart';
 
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
-/// Where the user belongs is decided in one place, from the auth state alone.
-/// Signing out or losing the session only changes that state; the database and
-/// the sync queue are not touched.
+/// Where the user belongs comes from the auth state alone. Signing out leaves
+/// the database and the sync queue untouched.
 
 @ProviderFor(router)
 final routerProvider = RouterProvider._();
 
-/// Where the user belongs is decided in one place, from the auth state alone.
-/// Signing out or losing the session only changes that state; the database and
-/// the sync queue are not touched.
+/// Where the user belongs comes from the auth state alone. Signing out leaves
+/// the database and the sync queue untouched.
 
 final class RouterProvider
     extends $FunctionalProvider<GoRouter, GoRouter, GoRouter>
     with $Provider<GoRouter> {
-  /// Where the user belongs is decided in one place, from the auth state alone.
-  /// Signing out or losing the session only changes that state; the database and
-  /// the sync queue are not touched.
+  /// Where the user belongs comes from the auth state alone. Signing out leaves
+  /// the database and the sync queue untouched.
   RouterProvider._()
     : super(
         from: null,

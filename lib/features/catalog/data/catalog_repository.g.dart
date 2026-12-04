@@ -56,23 +56,20 @@ final class CatalogRepositoryProvider
 
 String _$catalogRepositoryHash() => r'a8a1ae25cc1569f861a33d52182d17a14d93e9d5';
 
-/// Refreshes the cache once per signed-in session. It is watched from the app
-/// root so it starts by itself. Offline is not a problem: the form keeps using
-/// what is already cached, and the error stays in this provider's state.
+/// Runs once per signed-in session, started from `main`. Offline just leaves
+/// the cache as it is.
 
 @ProviderFor(catalogRefresh)
 final catalogRefreshProvider = CatalogRefreshProvider._();
 
-/// Refreshes the cache once per signed-in session. It is watched from the app
-/// root so it starts by itself. Offline is not a problem: the form keeps using
-/// what is already cached, and the error stays in this provider's state.
+/// Runs once per signed-in session, started from `main`. Offline just leaves
+/// the cache as it is.
 
 final class CatalogRefreshProvider
     extends $FunctionalProvider<AsyncValue<void>, void, FutureOr<void>>
     with $FutureModifier<void>, $FutureProvider<void> {
-  /// Refreshes the cache once per signed-in session. It is watched from the app
-  /// root so it starts by itself. Offline is not a problem: the form keeps using
-  /// what is already cached, and the error stays in this provider's state.
+  /// Runs once per signed-in session, started from `main`. Offline just leaves
+  /// the cache as it is.
   CatalogRefreshProvider._()
     : super(
         from: null,
