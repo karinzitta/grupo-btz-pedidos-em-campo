@@ -1,4 +1,6 @@
 const loginPath = '/auth/login';
+const logoutPath = '/auth/logout';
+const mePath = '/auth/me';
 const candidatePath = '/candidate';
 
 /// The API asks for the user's Bearer token only on the session and order

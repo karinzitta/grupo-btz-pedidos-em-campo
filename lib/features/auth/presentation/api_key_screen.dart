@@ -1,0 +1,86 @@
+import 'package:field_orders/core/router/app_router.dart';
+import 'package:field_orders/features/auth/domain/auth_state.dart';
+import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+class ApiKeyScreen extends ConsumerStatefulWidget {
+  const ApiKeyScreen({super.key});
+
+  @override
+  ConsumerState<ApiKeyScreen> createState() => _ApiKeyScreenState();
+}
+
+class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _controller = TextEditingController();
+  var _hidden = true;
+  var _saving = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    await ref.read(authProvider.notifier).saveApiKey(_controller.text);
+    if (mounted) context.go(loginPath);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canGoBack = ref.watch(authProvider).value is SignedOut;
+    return Scaffold(
+      appBar: AppBar(title: const Text('API key')),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              const Text(
+                'Paste the X-Api-Key issued for this challenge. It is kept in '
+                'the device secure storage.',
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _controller,
+                obscureText: _hidden,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'API key',
+                  border: const OutlineInputBorder(),
+                  suffixIcon: IconButton(
+                    tooltip: _hidden ? 'Show key' : 'Hide key',
+                    icon: Icon(
+                      _hidden ? Icons.visibility : Icons.visibility_off,
+                    ),
+                    onPressed: () => setState(() => _hidden = !_hidden),
+                  ),
+                ),
+                validator: (value) => (value == null || value.trim().isEmpty)
+                    ? 'Enter the API key'
+                    : null,
+              ),
+              const SizedBox(height: 24),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: const Text('Save key'),
+              ),
+              if (canGoBack)
+                TextButton(
+                  onPressed: _saving ? null : () => context.go(loginPath),
+                  child: const Text('Back to login'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
