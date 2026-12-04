@@ -50,13 +50,26 @@ class Auth extends _$Auth {
     state = const AsyncData(SignedOut());
   }
 
+  /// Called by the API client on a 401. Only the token goes; the database and
+  /// the sync queue stay.
+  Future<void> handleAuthFailure(ApiException failure) async {
+    final current = state.value;
+    switch (failure) {
+      case SessionExpiredException() when current is SignedIn:
+        await ref.read(credentialStoreProvider).clearSession();
+        state = const AsyncData(SignedOut());
+      case InvalidApiKeyException() when current is! NeedsApiKey:
+        // The token stays until a new key is saved.
+        state = const AsyncData(NeedsApiKey(rejected: true));
+      default:
+        break;
+    }
+  }
+
   Future<void> _refreshUser() async {
     try {
       final user = await ref.read(authRepositoryProvider).fetchCurrentUser();
       if (ref.mounted) state = AsyncData(SignedIn(user));
-    } on SessionExpiredException {
-      await ref.read(credentialStoreProvider).clearSession();
-      if (ref.mounted) state = const AsyncData(SignedOut());
     } on ApiException {
       // Offline or server trouble: keep the stored user.
     }

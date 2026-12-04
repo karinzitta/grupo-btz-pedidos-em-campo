@@ -4,9 +4,11 @@ sealed class AuthState {
   const AuthState();
 }
 
-/// No API key yet: first launch without a key in `env.json`.
+/// The key is missing or was rejected ([rejected]); signing in again cannot fix it.
 final class NeedsApiKey extends AuthState {
-  const NeedsApiKey();
+  const NeedsApiKey({this.rejected = false});
+
+  final bool rejected;
 }
 
 final class SignedOut extends AuthState {

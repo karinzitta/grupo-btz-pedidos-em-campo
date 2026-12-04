@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -52,12 +53,16 @@ ResponseBody _ok(Object? data) =>
 DioException _connectionError(RequestOptions options) =>
     DioException.connectionError(requestOptions: options, reason: 'offline');
 
-ApiClient _client(_FakeAdapter adapter, {String? token = 'user-token'}) =>
-    ApiClient(
-      apiKey: () => 'the-key',
-      token: () => token,
-      httpClientAdapter: adapter,
-    );
+ApiClient _client(
+  _FakeAdapter adapter, {
+  String? token = 'user-token',
+  AuthFailureHandler? onAuthFailure,
+}) => ApiClient(
+  apiKey: () => 'the-key',
+  token: () => token,
+  onAuthFailure: onAuthFailure,
+  httpClientAdapter: adapter,
+);
 
 void main() {
   group('headers', () {
@@ -226,6 +231,49 @@ void main() {
       );
     });
 
+    test('reports an expired session to the auth failure handler', () async {
+      final reported = <ApiException>[];
+      final adapter = _FakeAdapter(
+        (o) => o.path == '/candidate' ? _ok({}) : _error(401),
+      );
+
+      await expectLater(
+        _client(adapter, onAuthFailure: reported.add).get('/orders'),
+        throwsA(isA<SessionExpiredException>()),
+      );
+
+      expect(reported, [isA<SessionExpiredException>()]);
+    });
+
+    test('reports a rejected key to the auth failure handler', () async {
+      final reported = <ApiException>[];
+      final adapter = _FakeAdapter((_) => _error(401));
+
+      await expectLater(
+        _client(adapter, onAuthFailure: reported.add).get('/orders'),
+        throwsA(isA<InvalidApiKeyException>()),
+      );
+
+      expect(reported, [isA<InvalidApiKeyException>()]);
+    });
+
+    test('wrong login credentials are not a lost session', () async {
+      final reported = <ApiException>[];
+      final adapter = _FakeAdapter(
+        (o) => o.path == '/candidate' ? _ok({}) : _error(401),
+      );
+
+      await expectLater(
+        _client(
+          adapter,
+          onAuthFailure: reported.add,
+        ).post('/auth/login', body: {}),
+        throwsA(isA<WrongCredentialsException>()),
+      );
+
+      expect(reported, isEmpty);
+    });
+
     test('a network failure during the probe surfaces as offline', () async {
       final adapter = _FakeAdapter((o) {
         if (o.path == '/candidate') throw _connectionError(o);
@@ -388,5 +436,34 @@ void main() {
         );
       }
     });
+
+    test('a connection cut mid-request is a network exception', () async {
+      final adapter = _FakeAdapter(
+        (o) => throw DioException(
+          requestOptions: o,
+          error: const HttpException('Software caused connection abort'),
+        ),
+      );
+
+      await expectLater(
+        _client(adapter).get('/orders'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test(
+      'an unknown failure that is not I/O is not hidden as offline',
+      () async {
+        final adapter = _FakeAdapter(
+          (o) =>
+              throw DioException(requestOptions: o, error: StateError('bug')),
+        );
+
+        await expectLater(
+          _client(adapter).get('/orders'),
+          throwsA(isA<DioException>()),
+        );
+      },
+    );
   });
 }

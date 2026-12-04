@@ -48,8 +48,6 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   String _describe(ApiException error) => switch (error) {
     WrongCredentialsException() => 'Wrong email or password.',
-    InvalidApiKeyException() =>
-      'The server rejected the API key. Change it below.',
     NetworkException() => 'No connection. Signing in needs the internet.',
     RateLimitedException(:final retryAfter) =>
       retryAfter == null

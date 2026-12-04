@@ -33,7 +33,9 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canGoBack = ref.watch(authProvider).value is SignedOut;
+    final auth = ref.watch(authProvider).value;
+    final canGoBack = auth is SignedOut;
+    final rejected = auth is NeedsApiKey && auth.rejected;
     return Scaffold(
       appBar: AppBar(title: const Text('API key')),
       body: SafeArea(
@@ -42,6 +44,13 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
           child: ListView(
             padding: const EdgeInsets.all(24),
             children: [
+              if (rejected) ...[
+                Text(
+                  'The server rejected the saved API key. Enter a new one.',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 16),
+              ],
               const Text(
                 'Paste the X-Api-Key issued for this challenge. It is kept in '
                 'the device secure storage.',

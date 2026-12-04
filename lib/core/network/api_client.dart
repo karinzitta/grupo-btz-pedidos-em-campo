@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 
 import 'api_exception.dart';
@@ -7,11 +10,14 @@ import 'auth_headers_interceptor.dart';
 
 const defaultApiBaseUrl = 'https://ws-teste-mobile.grupobtz.com.br/api/v1';
 
+typedef AuthFailureHandler = FutureOr<void> Function(ApiException failure);
+
 /// Never retries or waits out a 429: that is the sync engine's call.
 class ApiClient {
   ApiClient({
     required CredentialReader apiKey,
     required CredentialReader token,
+    this._onAuthFailure,
     String baseUrl = defaultApiBaseUrl,
     HttpClientAdapter? httpClientAdapter,
   }) : _dio = Dio(
@@ -29,6 +35,7 @@ class ApiClient {
   }
 
   final Dio _dio;
+  final AuthFailureHandler? _onAuthFailure;
 
   Future<ApiResponse> get(String path, {Map<String, Object?>? query}) =>
       _send('GET', path, query: query);
@@ -56,7 +63,12 @@ class ApiClient {
     if (status >= 200 && status < 300) {
       return ApiResponse.parse(response.data, statusCode: status);
     }
-    throw await _failureFor(path, response);
+    final failure = await _failureFor(path, response);
+    if (failure is SessionExpiredException ||
+        failure is InvalidApiKeyException) {
+      await _onAuthFailure?.call(failure);
+    }
+    throw failure;
   }
 
   Future<Response<Object?>> _request(
@@ -81,11 +93,19 @@ class ApiClient {
           throw NetworkException(
             'Could not reach the server (${error.type.name})',
           );
+        case DioExceptionType.unknown:
+          // A dropped connection (network switch, screen off) arrives as an
+          // IOException, which Dio does not file as a connection error.
+          if (error.error is IOException) {
+            throw NetworkException(
+              'Connection lost (${error.error.runtimeType})',
+            );
+          }
+          rethrow;
         case DioExceptionType.badCertificate:
         case DioExceptionType.badResponse:
         case DioExceptionType.cancel:
         case DioExceptionType.transformTimeout:
-        case DioExceptionType.unknown:
           rethrow;
       }
     }
