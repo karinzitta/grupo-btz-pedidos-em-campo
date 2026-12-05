@@ -2,6 +2,8 @@ import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/api_key_screen.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/auth/presentation/login_screen.dart';
+import 'package:field_orders/features/orders/presentation/order_detail_screen.dart';
+import 'package:field_orders/features/orders/presentation/order_form_screen.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -14,6 +16,10 @@ const splashPath = '/';
 const apiKeyPath = '/api-key';
 const loginPath = '/login';
 const ordersPath = '/orders';
+const newOrderPath = '/orders/new';
+
+String orderPath(String localId) => '$ordersPath/$localId';
+String editOrderPath(String localId) => '${orderPath(localId)}/edit';
 
 /// Where the user belongs comes from the auth state alone. Signing out leaves
 /// the database and the sync queue untouched.
@@ -33,14 +39,33 @@ GoRouter router(Ref ref) {
         null => at == splashPath ? null : splashPath,
         NeedsApiKey() => at == apiKeyPath ? null : apiKeyPath,
         SignedOut() => at == loginPath || at == apiKeyPath ? null : loginPath,
-        SignedIn() => at == ordersPath ? null : ordersPath,
+        SignedIn() => at.startsWith(ordersPath) ? null : ordersPath,
       };
     },
     routes: [
       GoRoute(path: splashPath, builder: (_, _) => const _SplashScreen()),
       GoRoute(path: apiKeyPath, builder: (_, _) => const ApiKeyScreen()),
       GoRoute(path: loginPath, builder: (_, _) => const LoginScreen()),
-      GoRoute(path: ordersPath, builder: (_, _) => const OrdersScreen()),
+      GoRoute(
+        path: ordersPath,
+        builder: (_, _) => const OrdersScreen(),
+        routes: [
+          // Before ':id', which would otherwise match "new".
+          GoRoute(path: 'new', builder: (_, _) => const OrderFormScreen()),
+          GoRoute(
+            path: ':id',
+            builder: (_, state) =>
+                OrderDetailScreen(localId: state.pathParameters['id']!),
+            routes: [
+              GoRoute(
+                path: 'edit',
+                builder: (_, state) =>
+                    OrderFormScreen(localId: state.pathParameters['id']),
+              ),
+            ],
+          ),
+        ],
+      ),
     ],
   );
 }

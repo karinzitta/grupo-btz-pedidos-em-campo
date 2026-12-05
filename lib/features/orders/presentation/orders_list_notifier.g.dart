@@ -64,7 +64,7 @@ final class OrdersListProvider
   }
 }
 
-String _$ordersListHash() => r'4438e9bbd713b0b7f9006fcf2bc2e25413d70005';
+String _$ordersListHash() => r'fd888d318c4d7ee92da1deeea75c692486f63842';
 
 /// The list reads from the local database; the server only feeds it, a page at
 /// a time, when the user pulls to refresh or reaches the end.

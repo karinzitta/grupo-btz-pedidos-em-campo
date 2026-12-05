@@ -97,6 +97,16 @@ CatalogRepository catalogRepository(Ref ref) => CatalogRepository(
   db: ref.watch(appDatabaseProvider),
 );
 
+// Written by hand: the generator cannot see the row classes that drift
+// generates, so it cannot resolve these return types.
+final customersProvider = StreamProvider.autoDispose<List<Customer>>(
+  (ref) => ref.watch(catalogRepositoryProvider).watchCustomers(),
+);
+
+final activeProductsProvider = StreamProvider.autoDispose<List<Product>>(
+  (ref) => ref.watch(catalogRepositoryProvider).watchActiveProducts(),
+);
+
 /// Runs once per signed-in session, started from `main`. Offline just leaves
 /// the cache as it is.
 @Riverpod(keepAlive: true)

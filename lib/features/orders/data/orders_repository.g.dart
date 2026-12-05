@@ -9,6 +9,81 @@ part of 'orders_repository.dart';
 // GENERATED CODE - DO NOT MODIFY BY HAND
 // ignore_for_file: type=lint, type=warning
 
+@ProviderFor(orderDetail)
+final orderDetailProvider = OrderDetailFamily._();
+
+final class OrderDetailProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<OrderDetail?>,
+          OrderDetail?,
+          Stream<OrderDetail?>
+        >
+    with $FutureModifier<OrderDetail?>, $StreamProvider<OrderDetail?> {
+  OrderDetailProvider._({
+    required OrderDetailFamily super.from,
+    required String super.argument,
+  }) : super(
+         retry: null,
+         name: r'orderDetailProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$orderDetailHash();
+
+  @override
+  String toString() {
+    return r'orderDetailProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $StreamProviderElement<OrderDetail?> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
+
+  @override
+  Stream<OrderDetail?> create(Ref ref) {
+    final argument = this.argument as String;
+    return orderDetail(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is OrderDetailProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$orderDetailHash() => r'8cf4f7c75c2388309352c5432709bdf19c4b96dc';
+
+final class OrderDetailFamily extends $Family
+    with $FunctionalFamilyOverride<Stream<OrderDetail?>, String> {
+  OrderDetailFamily._()
+    : super(
+        retry: null,
+        name: r'orderDetailProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  OrderDetailProvider call(String localId) =>
+      OrderDetailProvider._(argument: localId, from: this);
+
+  @override
+  String toString() => r'orderDetailProvider';
+}
+
 @ProviderFor(ordersRepository)
 final ordersRepositoryProvider = OrdersRepositoryProvider._();
 

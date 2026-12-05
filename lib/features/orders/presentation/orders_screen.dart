@@ -1,10 +1,12 @@
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/network/api_exception.dart';
+import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/presentation/order_status_label.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 class OrdersScreen extends ConsumerStatefulWidget {
@@ -23,6 +25,11 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
     final notifier = ref.read(ordersListProvider(_filter).notifier);
 
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => context.push(newOrderPath),
+        icon: const Icon(Icons.add),
+        label: const Text('New order'),
+      ),
       appBar: AppBar(
         title: const Text('Orders'),
         actions: [
@@ -177,6 +184,7 @@ class _OrderTile extends StatelessWidget {
       title: Text(order.customerName),
       subtitle: Text('${order.status.label} · ${_formatDate(date)}'),
       trailing: Text('R\$ ${order.total.toDecimalString()}'),
+      onTap: () => context.push(orderPath(order.localId)),
     );
   }
 }
