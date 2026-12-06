@@ -22,6 +22,8 @@ class AppUser {
   final String email;
   final UserRole role;
 
+  String get displayName => name.trim().isEmpty ? email : name.trim();
+
   bool get isAdmin => role == UserRole.admin;
 
   Json toJson() => {

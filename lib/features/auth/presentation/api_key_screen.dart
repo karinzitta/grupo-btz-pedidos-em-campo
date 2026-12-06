@@ -1,6 +1,7 @@
 import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -37,7 +38,7 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
     final canGoBack = auth is SignedOut;
     final rejected = auth is NeedsApiKey && auth.rejected;
     return Scaffold(
-      appBar: AppBar(title: const Text('API key')),
+      appBar: AppBar(title: Text(context.l10n.apiKey)),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -46,14 +47,16 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
             children: [
               if (rejected) ...[
                 Text(
-                  'The server rejected the saved API key. Enter a new one.',
+                  context.l10n.apiKeyRejected,
                   style: TextStyle(color: Theme.of(context).colorScheme.error),
                 ),
                 const SizedBox(height: 16),
               ],
-              const Text(
-                'Paste the X-Api-Key issued for this challenge. It is kept in '
-                'the device secure storage.',
+              Text(
+                context.l10n.apiKeyIntro,
+                style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -62,10 +65,11 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
                 autocorrect: false,
                 enableSuggestions: false,
                 decoration: InputDecoration(
-                  labelText: 'API key',
-                  border: const OutlineInputBorder(),
+                  labelText: context.l10n.apiKey,
                   suffixIcon: IconButton(
-                    tooltip: _hidden ? 'Show key' : 'Hide key',
+                    tooltip: _hidden
+                        ? context.l10n.showKey
+                        : context.l10n.hideKey,
                     icon: Icon(
                       _hidden ? Icons.visibility : Icons.visibility_off,
                     ),
@@ -73,18 +77,18 @@ class _ApiKeyScreenState extends ConsumerState<ApiKeyScreen> {
                   ),
                 ),
                 validator: (value) => (value == null || value.trim().isEmpty)
-                    ? 'Enter the API key'
+                    ? context.l10n.enterApiKey
                     : null,
               ),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _saving ? null : _save,
-                child: const Text('Save key'),
+                child: Text(context.l10n.saveKey),
               ),
               if (canGoBack)
                 TextButton(
                   onPressed: _saving ? null : () => context.go(loginPath),
-                  child: const Text('Back to login'),
+                  child: Text(context.l10n.backToLogin),
                 ),
             ],
           ),

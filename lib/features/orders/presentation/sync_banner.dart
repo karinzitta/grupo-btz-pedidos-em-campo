@@ -1,5 +1,6 @@
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,36 +16,54 @@ class SyncBanner extends ConsumerWidget {
     final pending = ref.watch(pendingOrdersProvider).value ?? 0;
     if (!offline && pending == 0) return const SizedBox.shrink();
 
+    final colors = Theme.of(context).colorScheme;
     final theme = Theme.of(context);
-    final waiting = pending == 1
-        ? '1 order waiting to sync'
-        : '$pending orders waiting to sync';
-    final message = switch ((offline, pending)) {
-      (true, 0) => 'You are offline. Changes are saved on this device.',
-      (true, _) => 'You are offline. $waiting.',
-      _ => '$waiting.',
+    final l10n = context.l10n;
+    final (title, detail) = switch ((offline, pending)) {
+      (true, 0) => (l10n.offlineTitle, l10n.offlineSaved),
+      (true, _) => (l10n.offlineTitle, l10n.offlineOrdersWaiting(pending)),
+      _ => (l10n.ordersWaitingSync(pending), null),
     };
-    return Material(
-      color: theme.colorScheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          spacing: 12,
-          children: [
-            Icon(
-              offline ? Icons.cloud_off : Icons.sync,
-              size: 20,
-              color: theme.colorScheme.onSecondaryContainer,
-            ),
-            Expanded(
-              child: Text(
-                message,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSecondaryContainer,
+    final background = offline ? colors.secondary : colors.primaryContainer;
+    final foreground = offline ? colors.onSecondary : colors.primary;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            spacing: 12,
+            children: [
+              Icon(offline ? Icons.cloud_off : Icons.sync, color: foreground),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        color: foreground,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: foreground.withValues(alpha: 0.8),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

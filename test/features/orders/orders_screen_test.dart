@@ -1,3 +1,5 @@
+import '../../support/localized_app.dart';
+
 import 'dart:async';
 
 import 'package:field_orders/core/database/app_database.dart';
@@ -22,8 +24,9 @@ Order _order(
   String name, {
   OrderStatus status = OrderStatus.draft,
   SyncStatus syncStatus = SyncStatus.synced,
+  DateTime? createdAt,
 }) {
-  final created = DateTime.utc(2026, 12, 4, 15);
+  final created = createdAt ?? DateTime(2026, 12, 4, 15);
   return Order(
     localId: name,
     serverUuid: name,
@@ -66,7 +69,7 @@ void main() {
           syncEngineProvider.overrideWithValue(engine),
           connectedProvider.overrideWith((ref) => Stream.value(connected)),
         ],
-        child: const MaterialApp(home: OrdersScreen()),
+        child: localizedApp(home: const OrdersScreen()),
       ),
     );
   }
@@ -91,8 +94,29 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Mercado Bom Preço Ltda'), findsOneWidget);
-    expect(find.text('Draft · 2026-12-04'), findsOneWidget);
+    expect(find.text('DEC 4, 2026'), findsOneWidget);
+    expect(find.text('15:00'), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(Card), matching: find.text('Draft')),
+      findsOneWidget,
+    );
     expect(find.text('R\$ 18.90'), findsOneWidget);
+  });
+
+  testWidgets('groups the orders under a label for their day', (tester) async {
+    final now = DateTime.now();
+    await show(tester, [
+      _order('Today Ltda', createdAt: now),
+      _order('Also today Ltda', createdAt: now),
+      _order(
+        'Yesterday Ltda',
+        createdAt: now.subtract(const Duration(days: 1)),
+      ),
+    ]);
+    await tester.pumpAndSettle();
+
+    expect(find.text('TODAY'), findsOneWidget);
+    expect(find.text('YESTERDAY'), findsOneWidget);
   });
 
   testWidgets('offers a retry when nothing is saved and the fetch fails', (
@@ -134,12 +158,12 @@ void main() {
       ('Pending Ltda', 'Pending'),
       ('Conflict Ltda', 'Conflict'),
     ]) {
-      final tile = find.ancestor(
+      final card = find.ancestor(
         of: find.text(name),
-        matching: find.byType(ListTile),
+        matching: find.byType(Card),
       );
       expect(
-        find.descendant(of: tile, matching: find.text(label)),
+        find.descendant(of: card, matching: find.text(label)),
         findsOneWidget,
       );
     }
@@ -158,17 +182,15 @@ void main() {
     await show(tester, [_order('Mercado Bom Preço Ltda')], connected: false);
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('You are offline. Changes are saved on this device.'),
-      findsOneWidget,
-    );
+    expect(find.text('You are offline'), findsOneWidget);
+    expect(find.text('Changes are saved on this device.'), findsOneWidget);
   });
 
   testWidgets('counts the orders waiting to sync while online', (tester) async {
     await show(tester, [_order('Mercado Bom Preço Ltda')], pending: 3);
     await tester.pumpAndSettle();
 
-    expect(find.text('3 orders waiting to sync.'), findsOneWidget);
+    expect(find.text('3 orders waiting to sync'), findsOneWidget);
   });
 
   testWidgets('counts them too while offline, in the singular for one', (
@@ -182,8 +204,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    expect(find.text('You are offline'), findsOneWidget);
     expect(
-      find.text('You are offline. 1 order waiting to sync.'),
+      find.text('1 order will sync when you are back online.'),
       findsOneWidget,
     );
   });

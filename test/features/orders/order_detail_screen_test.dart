@@ -1,3 +1,5 @@
+import '../../support/localized_app.dart';
+
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
@@ -10,7 +12,6 @@ import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/order_detail_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
@@ -89,7 +90,7 @@ void main() {
           syncEngineProvider.overrideWithValue(engine),
           authProvider.overrideWith(() => _SignedInAs(role)),
         ],
-        child: const MaterialApp(home: OrderDetailScreen(localId: 'order-1')),
+        child: localizedApp(home: const OrderDetailScreen(localId: 'order-1')),
       ),
     );
     await tester.pumpAndSettle();

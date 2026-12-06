@@ -1,4 +1,6 @@
 import 'package:field_orders/core/database/enums.dart';
+import 'package:field_orders/core/widgets/pill.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:material_ui/material_ui.dart';
 
 class SyncStatusBadge extends StatelessWidget {
@@ -8,31 +10,32 @@ class SyncStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (icon, label, color) = switch (status) {
+    final colors = Theme.of(context).colorScheme;
+    final (icon, label, background, foreground) = switch (status) {
       SyncStatus.synced => (
-        Icons.cloud_done_outlined,
-        'Synced',
-        theme.colorScheme.onSurfaceVariant,
+        Icons.check_rounded,
+        context.l10n.syncSynced,
+        const Color(0xFFE3F2EA),
+        const Color(0xFF1B6B47),
       ),
       SyncStatus.pending => (
-        Icons.cloud_upload_outlined,
-        'Pending',
-        theme.colorScheme.tertiary,
+        Icons.schedule,
+        context.l10n.syncPending,
+        colors.tertiaryContainer,
+        colors.onTertiaryContainer,
       ),
       SyncStatus.conflict => (
         Icons.warning_amber_rounded,
-        'Conflict',
-        theme.colorScheme.error,
+        context.l10n.syncConflict,
+        colors.errorContainer,
+        colors.error,
       ),
     };
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 4,
-      children: [
-        Icon(icon, size: 16, color: color),
-        Text(label, style: theme.textTheme.labelMedium?.copyWith(color: color)),
-      ],
+    return Pill(
+      icon: icon,
+      label: label,
+      background: background,
+      foreground: foreground,
     );
   }
 }

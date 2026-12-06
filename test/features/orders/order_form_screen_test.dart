@@ -1,6 +1,9 @@
+import '../../support/localized_app.dart';
+
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
+import 'package:field_orders/core/widgets/action_bar.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
@@ -58,7 +61,7 @@ void main() {
           customersProvider.overrideWithValue(AsyncData(customers)),
           activeProductsProvider.overrideWithValue(AsyncData(products)),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: localizedApp(router: router),
       ),
     );
     await tester.tap(find.text('open'));
@@ -116,7 +119,13 @@ void main() {
     await tester.enterText(find.widgetWithText(TextFormField, 'Qty'), '3');
     await tester.pump();
 
-    expect(find.textContaining('R\$ 56.70'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(ActionBar),
+        matching: find.text('R\$ 56.70'),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Save'));
     await tester.pumpAndSettle();

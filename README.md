@@ -1,4 +1,4 @@
-# Field Orders
+# Pedidos em Campo
 
 Offline-first Flutter app for field sales reps to view, create and edit orders
 without a connection, syncing automatically when the network comes back.

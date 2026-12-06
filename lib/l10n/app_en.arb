@@ -1,0 +1,171 @@
+{
+  "@@locale": "en",
+  "splashCredentialsError": "Could not read the stored credentials.",
+  "account": "Account",
+  "language": "Language",
+  "signOut": "Sign out",
+  "email": "Email",
+  "password": "Password",
+  "signIn": "Sign in",
+  "loginSubtitle": "Sign in to see and edit your orders, even without a connection.",
+  "changeApiKey": "Change API key",
+  "enterEmail": "Enter your email",
+  "enterPassword": "Enter your password",
+  "loginWrongCredentials": "Wrong email or password.",
+  "loginOffline": "No connection. Signing in needs the internet.",
+  "tooManyAttempts": "Too many attempts. Try again in a moment.",
+  "tooManyAttemptsWait": "Too many attempts. Try again in {seconds}s.",
+  "@tooManyAttemptsWait": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "apiKey": "API key",
+  "apiKeyRejected": "The server rejected the saved API key. Enter a new one.",
+  "apiKeyIntro": "Paste the X-Api-Key issued for this challenge. It is kept in the device secure storage.",
+  "showKey": "Show key",
+  "hideKey": "Hide key",
+  "enterApiKey": "Enter the API key",
+  "saveKey": "Save key",
+  "backToLogin": "Back to login",
+  "orders": "Orders",
+  "newOrder": "New order",
+  "editOrder": "Edit order",
+  "filterAll": "All",
+  "statusDraft": "Draft",
+  "statusSent": "Sent",
+  "statusInvoiced": "Invoiced",
+  "syncSynced": "Synced",
+  "syncPending": "Pending",
+  "syncConflict": "Conflict",
+  "today": "Today",
+  "yesterday": "Yesterday",
+  "noOrdersYet": "No orders yet.",
+  "noOrdersWithStatus": "{status, select, draft{No draft orders.} sent{No sent orders.} invoiced{No invoiced orders.} other{No orders.}}",
+  "@noOrdersWithStatus": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "tryAgain": "Try again",
+  "ordersOffline": "No connection. Showing what is saved on this device.",
+  "offlineTitle": "You are offline",
+  "offlineSaved": "Changes are saved on this device.",
+  "ordersWaitingSync": "{count, plural, =1{1 order waiting to sync} other{{count} orders waiting to sync}}",
+  "@ordersWaitingSync": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineOrdersWaiting": "{count, plural, =1{1 order will sync when you are back online.} other{{count} orders will sync when you are back online.}}",
+  "@offlineOrdersWaiting": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "order": "Order",
+  "edit": "Edit",
+  "orderNotFound": "Order not found.",
+  "createdAt": "Created {date}",
+  "@createdAt": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "items": "Items",
+  "total": "Total",
+  "notes": "Notes",
+  "itemsLoading": "Loading items…",
+  "itemsNotSaved": "Items are not saved on this device yet. Connect to load them.",
+  "conflictNotice": "The server has a different version of this order. Your changes have not been sent.",
+  "reviewConflict": "Review the conflict",
+  "markAs": "{status, select, sent{Mark as sent} invoiced{Mark as invoiced} other{Mark as draft}}",
+  "@markAs": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "markAsTitle": "{status, select, sent{Mark as sent?} invoiced{Mark as invoiced?} other{Mark as draft?}}",
+  "@markAsTitle": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "markAsConsequence": "{status, select, sent{A sent order can no longer be edited.} invoiced{An invoiced order is final.} other{}}",
+  "@markAsConsequence": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "customer": "Customer",
+  "product": "Product",
+  "quantityShort": "Qty",
+  "quantityMin": "Min 1",
+  "quantityMax": "Max {max}",
+  "@quantityMax": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "decreaseQuantity": "Decrease quantity",
+  "increaseQuantity": "Increase quantity",
+  "removeItem": "Remove item",
+  "addItem": "Add item",
+  "estimatedTotal": "Estimated total",
+  "pricesNote": "Prices come from this device. The server sets the final total.",
+  "save": "Save",
+  "chooseCustomer": "Choose a customer",
+  "chooseProduct": "Choose a product",
+  "catalogMissing": "Customers and products are not on this device yet. Connect once to download them.",
+  "resolveConflict": "Resolve conflict",
+  "conflictChanged": "This order changed on the server after you last synced it. Choose which version to keep.",
+  "conflictDeleted": "This order was deleted on the server.",
+  "conflictLocked": "The server does not accept your change any more: the order is {status, select, draft{draft} sent{sent} invoiced{invoiced} other{closed}} there. You can only take the server's version.",
+  "@conflictLocked": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "yourVersion": "Your version",
+  "serverVersion": "Server version",
+  "fieldStatus": "Status",
+  "fieldDiffers": "{field} · differs",
+  "@fieldDiffers": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "keepMine": "Keep mine",
+  "useServerVersion": "Use the server version",
+  "discardMyOrder": "Discard my order",
+  "useServerTitle": "Use the server version?",
+  "useServerMessage": "Your changes to this order will be lost.",
+  "useServerAction": "Use server version",
+  "discardTitle": "Discard this order?",
+  "discardMessage": "It no longer exists on the server. Your copy will be removed.",
+  "discardAction": "Discard",
+  "conflictOffline": "Connect to the internet to compare with the server."
+}

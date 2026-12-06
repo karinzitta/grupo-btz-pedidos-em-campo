@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
+import 'package:field_orders/core/widgets/action_bar.dart';
+import 'package:field_orders/core/widgets/section_label.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -30,16 +33,12 @@ class OrderFormScreen extends ConsumerWidget {
         products.isLoading) {
       body = const Center(child: CircularProgressIndicator());
     } else if (detail?.value == null && id != null) {
-      body = const Center(child: Text('Order not found.'));
+      body = Center(child: Text(context.l10n.orderNotFound));
     } else if (customers.value!.isEmpty || products.value!.isEmpty) {
-      body = const Center(
+      body = Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Customers and products are not on this device yet. '
-            'Connect once to download them.',
-            textAlign: TextAlign.center,
-          ),
+          padding: const EdgeInsets.all(24),
+          child: Text(context.l10n.catalogMissing, textAlign: TextAlign.center),
         ),
       );
     } else {
@@ -51,7 +50,11 @@ class OrderFormScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(id == null ? 'New order' : 'Edit order')),
+      appBar: AppBar(
+        title: Text(
+          id == null ? context.l10n.newOrder : context.l10n.editOrder,
+        ),
+      ),
       body: body,
     );
   }
@@ -175,132 +178,249 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
     final theme = Theme.of(context);
     return Form(
       key: _formKey,
-      child: ListView(
-        padding: const EdgeInsets.all(16),
+      child: Column(
         children: [
-          DropdownButtonFormField<String>(
-            initialValue: _customerUuid,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Customer'),
-            items: [
-              for (final customer in widget.customers)
-                DropdownMenuItem(
-                  value: customer.uuid,
-                  child: Text(customer.name, overflow: TextOverflow.ellipsis),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              children: [
+                DropdownButtonFormField<String>(
+                  initialValue: _customerUuid,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: context.l10n.customer),
+                  items: [
+                    for (final customer in widget.customers)
+                      DropdownMenuItem(
+                        value: customer.uuid,
+                        child: Text(
+                          customer.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => setState(() => _customerUuid = value),
+                  validator: (value) =>
+                      value == null ? context.l10n.chooseCustomer : null,
                 ),
-            ],
-            onChanged: (value) => setState(() => _customerUuid = value),
-            validator: (value) => value == null ? 'Choose a customer' : null,
+                const SizedBox(height: 24),
+                SectionLabel(context.l10n.items),
+                const SizedBox(height: 10),
+                for (final (index, row) in _rows.indexed)
+                  Padding(
+                    key: ObjectKey(row),
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: _ItemCard(
+                      row: row,
+                      options: _options,
+                      onChanged: () => setState(() {}),
+                      onRemove: _rows.length == 1
+                          ? null
+                          : () => setState(() {
+                              _rows.removeAt(index).quantity.dispose();
+                            }),
+                    ),
+                  ),
+                OutlinedButton.icon(
+                  onPressed: _rows.length >= 100
+                      ? null
+                      : () => setState(() => _rows.add(_ItemRow())),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    foregroundColor: theme.colorScheme.primary,
+                  ),
+                  icon: const Icon(Icons.add),
+                  label: Text(context.l10n.addItem),
+                ),
+                const SizedBox(height: 24),
+                TextFormField(
+                  controller: _notes,
+                  decoration: InputDecoration(labelText: context.l10n.notes),
+                  maxLines: 3,
+                  maxLength: 1000,
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          Text('Items', style: theme.textTheme.titleMedium),
-          for (final (index, row) in _rows.indexed)
-            Padding(
-              key: ObjectKey(row),
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 8,
+          ActionBar(
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Expanded(
-                    child: DropdownButtonFormField<String>(
-                      initialValue: row.productUuid,
-                      isExpanded: true,
-                      decoration: const InputDecoration(labelText: 'Product'),
-                      // The closed field has little room, so it shows the name
-                      // only; the open menu adds the price under it.
-                      selectedItemBuilder: (context) => [
-                        for (final option in _options.values)
-                          Text(option.name, overflow: TextOverflow.ellipsis),
-                      ],
-                      items: [
-                        for (final option in _options.values)
-                          DropdownMenuItem(
-                            value: option.uuid,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  option.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                Text(
-                                  'R\$ ${option.price.toDecimalString()}',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                      onChanged: (value) =>
-                          setState(() => row.productUuid = value),
-                      validator: (value) =>
-                          value == null ? 'Choose a product' : null,
+                  Text(
+                    context.l10n.estimatedTotal,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
                   ),
-                  SizedBox(
-                    width: 80,
-                    child: TextFormField(
-                      controller: row.quantity,
-                      decoration: const InputDecoration(labelText: 'Qty'),
-                      keyboardType: TextInputType.number,
-                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      onChanged: (_) => setState(() {}),
-                      validator: (value) {
-                        final quantity = int.tryParse(value ?? '');
-                        if (quantity == null || quantity < 1) return 'Min 1';
-                        return quantity > 9999 ? 'Max 9999' : null;
-                      },
+                  const Spacer(),
+                  Text(
+                    context.money(_estimatedTotal),
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontSize: 22,
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
-                  ),
-                  IconButton(
-                    tooltip: 'Remove item',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: _rows.length == 1
-                        ? null
-                        : () => setState(() {
-                            _rows.removeAt(index).quantity.dispose();
-                          }),
                   ),
                 ],
               ),
-            ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              onPressed: _rows.length >= 100
-                  ? null
-                  : () => setState(() => _rows.add(_ItemRow())),
-              icon: const Icon(Icons.add),
-              label: const Text('Add item'),
-            ),
-          ),
-          const SizedBox(height: 16),
-          TextFormField(
-            controller: _notes,
-            decoration: const InputDecoration(labelText: 'Notes'),
-            maxLines: 3,
-            maxLength: 1000,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            'Estimated total  R\$ ${_estimatedTotal.toDecimalString()}',
-            style: theme.textTheme.titleMedium,
-            textAlign: TextAlign.end,
-          ),
-          Text(
-            'Prices come from this device. The server sets the final total.',
-            style: theme.textTheme.bodySmall,
-            textAlign: TextAlign.end,
-          ),
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: _saving ? null : _save,
-            child: const Text('Save'),
+              Text(
+                context.l10n.pricesNote,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(context.l10n.save),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
+}
+
+class _ItemCard extends StatelessWidget {
+  const _ItemCard({
+    required this.row,
+    required this.options,
+    required this.onChanged,
+    required this.onRemove,
+  });
+
+  final _ItemRow row;
+  final Map<String, _ProductOption> options;
+  final VoidCallback onChanged;
+  final VoidCallback? onRemove;
+
+  static const _maxQuantity = 9999;
+
+  int? get _quantity => int.tryParse(row.quantity.text);
+
+  void _step(int by) {
+    row.quantity.text = '${((_quantity ?? 1) + by).clamp(1, _maxQuantity)}';
+    onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final option = options[row.productUuid];
+    final quantity = _quantity;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 8,
+          children: [
+            DropdownButtonFormField<String>(
+              initialValue: row.productUuid,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: context.l10n.product),
+              // The closed field has little room, so it shows the name only;
+              // the open menu adds the price under it.
+              selectedItemBuilder: (context) => [
+                for (final option in options.values)
+                  Text(option.name, overflow: TextOverflow.ellipsis),
+              ],
+              items: [
+                for (final option in options.values)
+                  DropdownMenuItem(
+                    value: option.uuid,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(option.name, overflow: TextOverflow.ellipsis),
+                        Text(
+                          context.money(option.price),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+              onChanged: (value) {
+                row.productUuid = value;
+                onChanged();
+              },
+              validator: (value) =>
+                  value == null ? context.l10n.chooseProduct : null,
+            ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                IconButton(
+                  tooltip: context.l10n.decreaseQuantity,
+                  icon: const Icon(Icons.remove),
+                  style: _stepStyle(theme),
+                  onPressed: (quantity ?? 1) > 1 ? () => _step(-1) : null,
+                ),
+                SizedBox(
+                  width: 72,
+                  child: TextFormField(
+                    controller: row.quantity,
+                    textAlign: TextAlign.center,
+                    decoration: InputDecoration(
+                      labelText: context.l10n.quantityShort,
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 12,
+                      ),
+                    ),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                    onChanged: (_) => onChanged(),
+                    validator: (value) {
+                      final quantity = int.tryParse(value ?? '');
+                      if (quantity == null || quantity < 1) {
+                        return context.l10n.quantityMin;
+                      }
+                      return quantity > _maxQuantity
+                          ? context.l10n.quantityMax(_maxQuantity)
+                          : null;
+                    },
+                  ),
+                ),
+                IconButton(
+                  tooltip: context.l10n.increaseQuantity,
+                  icon: const Icon(Icons.add),
+                  style: _stepStyle(theme),
+                  onPressed: (quantity ?? 1) < _maxQuantity
+                      ? () => _step(1)
+                      : null,
+                ),
+                const Spacer(),
+                if (option != null && quantity != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(
+                      context.money(option.price.times(quantity)),
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                IconButton(
+                  tooltip: context.l10n.removeItem,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: onRemove,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  ButtonStyle _stepStyle(ThemeData theme) => IconButton.styleFrom(
+    minimumSize: const Size.square(44),
+    foregroundColor: theme.colorScheme.onSurface,
+    backgroundColor: theme.colorScheme.surface,
+    side: BorderSide(color: theme.colorScheme.outlineVariant),
+  );
 }

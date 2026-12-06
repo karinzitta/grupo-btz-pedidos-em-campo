@@ -1,6 +1,8 @@
+import 'package:field_orders/core/config/app_info.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -47,12 +49,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   String _describe(ApiException error) => switch (error) {
-    WrongCredentialsException() => 'Wrong email or password.',
-    NetworkException() => 'No connection. Signing in needs the internet.',
+    WrongCredentialsException() => context.l10n.loginWrongCredentials,
+    NetworkException() => context.l10n.loginOffline,
     RateLimitedException(:final retryAfter) =>
       retryAfter == null
-          ? 'Too many attempts. Try again in a moment.'
-          : 'Too many attempts. Try again in ${retryAfter.inSeconds}s.',
+          ? context.l10n.tooManyAttempts
+          : context.l10n.tooManyAttemptsWait(retryAfter.inSeconds),
     ValidationException(:final fieldErrors) =>
       fieldErrors.values.expand((messages) => messages).join('\n'),
     _ => error.message,
@@ -60,25 +62,49 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Sign in')),
       body: SafeArea(
         child: Form(
           key: _formKey,
           child: ListView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(24, 72, 24, 24),
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.primary,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 64,
+                    child: Icon(
+                      Icons.inventory_2_outlined,
+                      size: 32,
+                      color: theme.colorScheme.onPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(appName, style: theme.textTheme.headlineLarge),
+              const SizedBox(height: 12),
+              Text(
+                context.l10n.loginSubtitle,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 32),
               TextFormField(
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'Email',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: InputDecoration(labelText: context.l10n.email),
                 validator: (value) => (value == null || value.trim().isEmpty)
-                    ? 'Enter your email'
+                    ? context.l10n.enterEmail
                     : null,
               ),
               const SizedBox(height: 16),
@@ -87,34 +113,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 obscureText: true,
                 autofillHints: const [AutofillHints.password],
                 onFieldSubmitted: (_) => _submit(),
-                decoration: const InputDecoration(
-                  labelText: 'Password',
-                  border: OutlineInputBorder(),
-                ),
+                decoration: InputDecoration(labelText: context.l10n.password),
                 validator: (value) => (value == null || value.isEmpty)
-                    ? 'Enter your password'
+                    ? context.l10n.enterPassword
                     : null,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 16),
-                Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
               ],
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _submitting ? null : _submit,
                 child: _submitting
-                    ? const SizedBox.square(
+                    ? SizedBox.square(
                         dimension: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: theme.colorScheme.onPrimary,
+                        ),
                       )
-                    : const Text('Sign in'),
+                    : Text(context.l10n.signIn),
               ),
+              const SizedBox(height: 8),
               TextButton(
                 onPressed: _submitting ? null : () => context.go(apiKeyPath),
-                child: const Text('Change API key'),
+                child: Text(context.l10n.changeApiKey),
               ),
             ],
           ),

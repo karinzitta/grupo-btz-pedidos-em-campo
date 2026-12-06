@@ -1,3 +1,5 @@
+import '../../support/localized_app.dart';
+
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
@@ -110,7 +112,7 @@ void main() {
           ordersRepositoryProvider.overrideWithValue(repository),
           syncEngineProvider.overrideWithValue(engine),
         ],
-        child: MaterialApp.router(routerConfig: router),
+        child: localizedApp(router: router),
       ),
     );
     await tester.tap(find.text('open'));
@@ -157,7 +159,7 @@ void main() {
       find.widgetWithText(FilledButton, 'Keep mine'),
       find.widgetWithText(OutlinedButton, 'Use the server version'),
     ]) {
-      expect(tester.getSize(button).width, screen - 32);
+      expect(tester.getSize(button).width, screen - 40);
     }
   });
 

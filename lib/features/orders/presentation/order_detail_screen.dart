@@ -4,12 +4,15 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/router/app_router.dart';
+import 'package:field_orders/core/widgets/action_bar.dart';
+import 'package:field_orders/core/widgets/section_label.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
-import 'package:field_orders/features/orders/presentation/order_status_label.dart';
+import 'package:field_orders/features/orders/presentation/status_stepper.dart';
 import 'package:field_orders/features/orders/presentation/sync_status_badge.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -45,20 +48,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Mark as ${next.label.toLowerCase()}?'),
-        content: Text(
-          next == OrderStatus.sent
-              ? 'A sent order can no longer be edited.'
-              : 'An invoiced order is final.',
-        ),
+        title: Text(context.l10n.markAsTitle(next.name)),
+        content: Text(context.l10n.markAsConsequence(next.name)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text('Mark as ${next.label.toLowerCase()}'),
+            child: Text(context.l10n.markAs(next.name)),
           ),
         ],
       ),
@@ -85,34 +84,55 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
         order.syncStatus != SyncStatus.conflict &&
         items.isNotEmpty;
 
+    final nextStatus = order == null
+        ? null
+        : _nextStatus(order, isAdmin: isAdmin);
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Order'),
+        title: Text(context.l10n.order),
         actions: [
           if (canEdit)
             IconButton(
-              tooltip: 'Edit',
+              tooltip: context.l10n.edit,
               icon: const Icon(Icons.edit),
               onPressed: () => context.push(editOrderPath(widget.localId)),
             ),
         ],
       ),
       body: switch (detail) {
-        AsyncData(value: null) => const Center(child: Text('Order not found.')),
+        AsyncData(value: null) => Center(
+          child: Text(context.l10n.orderNotFound),
+        ),
         AsyncData(:final value?) => RefreshIndicator(
           onRefresh: _refresh,
           child: _Content(
             order: value.order,
             items: value.items,
             refreshError: _refreshError,
-            nextStatus: _nextStatus(value.order, isAdmin: isAdmin),
-            onAdvance: _advance,
             onResolve: () => context.push(conflictPath(widget.localId)),
           ),
         ),
         AsyncError(:final error) => Center(child: Text('$error')),
         _ => const Center(child: CircularProgressIndicator()),
       },
+      bottomNavigationBar: nextStatus == null
+          ? null
+          : ActionBar(
+              children: [
+                FilledButton(
+                  onPressed: () => _advance(nextStatus),
+                  child: Text(context.l10n.markAs(nextStatus.name)),
+                ),
+                Text(
+                  context.l10n.markAsConsequence(nextStatus.name),
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
     );
   }
 }
@@ -133,16 +153,12 @@ class _Content extends StatelessWidget {
     required this.order,
     required this.items,
     required this.refreshError,
-    required this.nextStatus,
-    required this.onAdvance,
     required this.onResolve,
   });
 
   final Order order;
   final List<OrderItem> items;
   final ApiException? refreshError;
-  final OrderStatus? nextStatus;
-  final ValueChanged<OrderStatus> onAdvance;
   final VoidCallback onResolve;
 
   @override
@@ -151,79 +167,169 @@ class _Content extends StatelessWidget {
     final notes = order.notes;
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
       children: [
         if (order.syncStatus == SyncStatus.conflict) ...[
-          Card(
-            color: theme.colorScheme.errorContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 12,
-                children: [
-                  Text(
-                    'The server has a different version of this order. '
-                    'Your changes have not been sent.',
-                    style: TextStyle(color: theme.colorScheme.onErrorContainer),
-                  ),
-                  FilledButton(
-                    onPressed: onResolve,
-                    child: const Text('Review the conflict'),
-                  ),
-                ],
+          _ConflictNotice(onResolve: onResolve),
+          const SizedBox(height: 20),
+        ],
+        Text(order.customerName, style: theme.textTheme.headlineSmall),
+        const SizedBox(height: 10),
+        Row(
+          spacing: 8,
+          children: [
+            Text(
+              context.l10n.createdAt(
+                context.dateTime(order.createdAt.toLocal()),
+              ),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-          ),
-          const SizedBox(height: 16),
-        ],
-        Text(order.customerName, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 4),
-        Text(order.status.label),
-        const SizedBox(height: 4),
-        SyncStatusBadge(status: order.syncStatus),
-        if (notes != null) ...[
-          const SizedBox(height: 16),
-          Text('Notes', style: theme.textTheme.labelLarge),
-          Text(notes),
-        ],
-        const SizedBox(height: 16),
-        Text('Items', style: theme.textTheme.titleMedium),
-        if (items.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 16),
-            child: Text(
-              refreshError == null
-                  ? 'Loading items…'
-                  : 'Items are not saved on this device yet. '
-                        'Connect to load them.',
+            SyncStatusBadge(status: order.syncStatus),
+          ],
+        ),
+        const SizedBox(height: 20),
+        StatusStepper(current: order.status),
+        const SizedBox(height: 20),
+        SectionLabel(context.l10n.items),
+        const SizedBox(height: 10),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              children: [
+                if (items.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
+                    child: Text(
+                      refreshError == null
+                          ? context.l10n.itemsLoading
+                          : context.l10n.itemsNotSaved,
+                    ),
+                  ),
+                for (final item in items) ...[
+                  _ItemRow(item: item),
+                  const Divider(),
+                ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        context.l10n.total,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                      Text(
+                        context.money(order.total),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontSize: 24,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ),
-        for (final item in items)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(item.productName),
-            subtitle: Text(
-              '${item.quantity} × R\$ ${item.unitPrice.toDecimalString()}',
-            ),
-            trailing: Text('R\$ ${item.total.toDecimalString()}'),
-          ),
-        const Divider(),
-        Align(
-          alignment: Alignment.centerRight,
-          child: Text(
-            'Total  R\$ ${order.total.toDecimalString()}',
-            style: theme.textTheme.titleMedium,
           ),
         ),
-        if (nextStatus case final next?) ...[
-          const SizedBox(height: 24),
-          FilledButton(
-            onPressed: () => onAdvance(next),
-            child: Text('Mark as ${next.label.toLowerCase()}'),
-          ),
+        if (notes != null) ...[
+          const SizedBox(height: 20),
+          SectionLabel(context.l10n.notes),
+          const SizedBox(height: 6),
+          Text(notes, style: theme.textTheme.bodyLarge),
         ],
       ],
+    );
+  }
+}
+
+class _ConflictNotice extends StatelessWidget {
+  const _ConflictNotice({required this.onResolve});
+
+  final VoidCallback onResolve;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.errorContainer,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 14,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 12,
+              children: [
+                Icon(Icons.warning_amber_rounded, color: colors.error),
+                Expanded(
+                  child: Text(
+                    context.l10n.conflictNotice,
+                    style: TextStyle(color: colors.onErrorContainer),
+                  ),
+                ),
+              ],
+            ),
+            FilledButton(
+              onPressed: onResolve,
+              style: FilledButton.styleFrom(backgroundColor: colors.error),
+              child: Text(context.l10n.reviewConflict),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemRow extends StatelessWidget {
+  const _ItemRow({required this.item});
+
+  final OrderItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    const figures = [FontFeature.tabularFigures()];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 2,
+              children: [
+                Text(item.productName, style: theme.textTheme.titleSmall),
+                Text(
+                  '${item.quantity} × ${context.money(item.unitPrice)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontFeatures: figures,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Text(
+            context.money(item.total),
+            style: theme.textTheme.titleSmall?.copyWith(fontFeatures: figures),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:field_orders/features/orders/presentation/conflict_screen.dart';
 import 'package:field_orders/features/orders/presentation/order_detail_screen.dart';
 import 'package:field_orders/features/orders/presentation/order_form_screen.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
+import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -86,7 +87,7 @@ class _SplashScreen extends ConsumerWidget {
     return Scaffold(
       body: Center(
         child: auth.hasError
-            ? const Text('Could not read the stored credentials.')
+            ? Text(context.l10n.splashCredentialsError)
             : const CircularProgressIndicator(),
       ),
     );
