@@ -4,8 +4,11 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
+import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
+import 'package:field_orders/features/orders/presentation/sync_banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,7 +16,13 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
 
-Order _order(String name, {OrderStatus status = OrderStatus.draft}) {
+class _MockSyncEngine extends Mock implements SyncEngine {}
+
+Order _order(
+  String name, {
+  OrderStatus status = OrderStatus.draft,
+  SyncStatus syncStatus = SyncStatus.synced,
+}) {
   final created = DateTime.utc(2026, 12, 4, 15);
   return Order(
     localId: name,
@@ -23,7 +32,7 @@ Order _order(String name, {OrderStatus status = OrderStatus.draft}) {
     status: status,
     total: Money.parse('18.90'),
     version: 1,
-    syncStatus: SyncStatus.synced,
+    syncStatus: syncStatus,
     createdAt: created,
     updatedAt: created,
   );
@@ -31,19 +40,32 @@ Order _order(String name, {OrderStatus status = OrderStatus.draft}) {
 
 void main() {
   late _MockOrdersRepository repository;
+  final engine = _MockSyncEngine();
 
   setUp(() {
+    when(() => engine.sync()).thenAnswer((_) async {});
     repository = _MockOrdersRepository();
     when(() => repository.fetchPage(any(), status: any(named: 'status')))
         .thenAnswer((_) async => false);
   });
 
-  Future<void> show(WidgetTester tester, List<Order> saved) async {
+  Future<void> show(
+    WidgetTester tester,
+    List<Order> saved, {
+    bool connected = true,
+    int pending = 0,
+  }) async {
     when(() => repository.watchOrders(status: any(named: 'status')))
         .thenAnswer((_) => Stream.value(saved));
+    when(() => repository.watchPendingCount())
+        .thenAnswer((_) => Stream.value(pending));
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [ordersRepositoryProvider.overrideWithValue(repository)],
+        overrides: [
+          ordersRepositoryProvider.overrideWithValue(repository),
+          syncEngineProvider.overrideWithValue(engine),
+          connectedProvider.overrideWith((ref) => Stream.value(connected)),
+        ],
         child: const MaterialApp(home: OrdersScreen()),
       ),
     );
@@ -95,5 +117,74 @@ void main() {
 
     verify(() => repository.watchOrders(status: OrderStatus.sent)).called(1);
     verify(() => repository.fetchPage(1, status: OrderStatus.sent)).called(1);
+  });
+
+  testWidgets('each order says whether it is synced, pending or in conflict', (
+    tester,
+  ) async {
+    await show(tester, [
+      _order('Synced Ltda'),
+      _order('Pending Ltda', syncStatus: SyncStatus.pending),
+      _order('Conflict Ltda', syncStatus: SyncStatus.conflict),
+    ]);
+    await tester.pumpAndSettle();
+
+    for (final (name, label) in [
+      ('Synced Ltda', 'Synced'),
+      ('Pending Ltda', 'Pending'),
+      ('Conflict Ltda', 'Conflict'),
+    ]) {
+      final tile = find.ancestor(
+        of: find.text(name),
+        matching: find.byType(ListTile),
+      );
+      expect(
+        find.descendant(of: tile, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+  });
+
+  testWidgets('says nothing when online with nothing to send', (tester) async {
+    await show(tester, [_order('Mercado Bom Preço Ltda')]);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SyncBanner), findsOneWidget);
+    expect(find.textContaining('offline'), findsNothing);
+    expect(find.textContaining('waiting to sync'), findsNothing);
+  });
+
+  testWidgets('warns about being offline', (tester) async {
+    await show(tester, [_order('Mercado Bom Preço Ltda')], connected: false);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('You are offline. Changes are saved on this device.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('counts the orders waiting to sync while online', (tester) async {
+    await show(tester, [_order('Mercado Bom Preço Ltda')], pending: 3);
+    await tester.pumpAndSettle();
+
+    expect(find.text('3 orders waiting to sync.'), findsOneWidget);
+  });
+
+  testWidgets('counts them too while offline, in the singular for one', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      [_order('Mercado Bom Preço Ltda')],
+      connected: false,
+      pending: 1,
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('You are offline. 1 order waiting to sync.'),
+      findsOneWidget,
+    );
   });
 }

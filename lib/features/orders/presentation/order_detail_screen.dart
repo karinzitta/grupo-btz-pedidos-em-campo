@@ -7,7 +7,9 @@ import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/order_status_label.dart';
+import 'package:field_orders/features/orders/presentation/sync_status_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -64,7 +66,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     if (confirmed != true) return;
     final repository = ref.read(ordersRepositoryProvider);
     await repository.changeStatus(widget.localId, next);
-    unawaited(repository.syncPending());
+    unawaited(ref.read(syncEngineProvider).sync());
   }
 
   @override
@@ -151,6 +153,8 @@ class _Content extends StatelessWidget {
         Text(order.customerName, style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(order.status.label),
+        const SizedBox(height: 4),
+        SyncStatusBadge(status: order.syncStatus),
         if (notes != null) ...[
           const SizedBox(height: 16),
           Text('Notes', style: theme.textTheme.labelLarge),

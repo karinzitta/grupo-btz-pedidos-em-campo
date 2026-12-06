@@ -1,7 +1,9 @@
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
+import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
 import 'package:field_orders/features/orders/presentation/order_form_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,17 +14,21 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
 
+class _MockSyncEngine extends Mock implements SyncEngine {}
+
 class _FakeDraft extends Fake implements OrderDraft {}
 
 void main() {
   late _MockOrdersRepository repository;
+  late _MockSyncEngine engine;
 
   setUpAll(() => registerFallbackValue(_FakeDraft()));
 
   setUp(() {
     repository = _MockOrdersRepository();
     when(() => repository.createOrder(any())).thenAnswer((_) async => 'new');
-    when(() => repository.syncPending()).thenAnswer((_) async {});
+    engine = _MockSyncEngine();
+    when(() => engine.sync()).thenAnswer((_) async {});
   });
 
   Future<void> openForm(
@@ -48,6 +54,7 @@ void main() {
       ProviderScope(
         overrides: [
           ordersRepositoryProvider.overrideWithValue(repository),
+          syncEngineProvider.overrideWithValue(engine),
           customersProvider.overrideWithValue(AsyncData(customers)),
           activeProductsProvider.overrideWithValue(AsyncData(products)),
         ],
@@ -120,7 +127,7 @@ void main() {
     expect(draft.customerUuid, 'customer-1');
     expect(draft.items.single.quantity, 3);
     expect(draft.total, const Money.fromCents(5670));
-    verify(() => repository.syncPending()).called(1);
+    verify(() => engine.sync()).called(1);
     expect(find.text('open'), findsOneWidget);
   });
 }

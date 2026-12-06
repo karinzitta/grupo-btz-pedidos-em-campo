@@ -4,6 +4,7 @@ import '../enums.dart';
 import 'orders.dart';
 
 @DataClassName('QueuedOperation')
+@TableIndex(name: 'sync_queue_order_local_id', columns: {#orderLocalId})
 class SyncQueue extends Table {
   /// Ids only grow, so ordering by id is the FIFO order within an order.
   IntColumn get id => integer().autoIncrement()();

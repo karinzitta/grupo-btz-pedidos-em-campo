@@ -84,6 +84,39 @@ final class OrderDetailFamily extends $Family
   String toString() => r'orderDetailProvider';
 }
 
+@ProviderFor(pendingOrders)
+final pendingOrdersProvider = PendingOrdersProvider._();
+
+final class PendingOrdersProvider
+    extends $FunctionalProvider<AsyncValue<int>, int, Stream<int>>
+    with $FutureModifier<int>, $StreamProvider<int> {
+  PendingOrdersProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'pendingOrdersProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$pendingOrdersHash();
+
+  @$internal
+  @override
+  $StreamProviderElement<int> $createElement($ProviderPointer pointer) =>
+      $StreamProviderElement(pointer);
+
+  @override
+  Stream<int> create(Ref ref) {
+    return pendingOrders(ref);
+  }
+}
+
+String _$pendingOrdersHash() => r'1ac5faa025ee35f8fdf6c09cc3d60cde58a320ed';
+
 @ProviderFor(ordersRepository)
 final ordersRepositoryProvider = OrdersRepositoryProvider._();
 

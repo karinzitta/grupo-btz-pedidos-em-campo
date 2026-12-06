@@ -4,13 +4,17 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
+import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
+
+class _MockSyncEngine extends Mock implements SyncEngine {}
 
 Order _order(String id) {
   final now = DateTime.utc(2026, 12, 4, 10);
@@ -30,16 +34,21 @@ Order _order(String id) {
 
 void main() {
   late _MockOrdersRepository repository;
+  final engine = _MockSyncEngine();
   late StreamController<List<Order>> database;
   late ProviderContainer container;
 
   setUp(() {
+    when(() => engine.sync()).thenAnswer((_) async {});
     repository = _MockOrdersRepository();
     database = StreamController<List<Order>>.broadcast();
     when(() => repository.watchOrders(status: any(named: 'status')))
         .thenAnswer((_) => database.stream);
     container = ProviderContainer(
-      overrides: [ordersRepositoryProvider.overrideWithValue(repository)],
+      overrides: [
+        ordersRepositoryProvider.overrideWithValue(repository),
+        syncEngineProvider.overrideWithValue(engine),
+      ],
     );
     addTearDown(() {
       container.dispose();

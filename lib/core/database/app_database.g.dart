@@ -100,6 +100,28 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
         type: DriftSqlType.string,
         requiredDuringInsert: true,
       ).withConverter<SyncStatus>($OrdersTable.$convertersyncStatus);
+  static const VerificationMeta _serverSnapshotMeta = const VerificationMeta(
+    'serverSnapshot',
+  );
+  @override
+  late final GeneratedColumn<String> serverSnapshot = GeneratedColumn<String>(
+    'server_snapshot',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _lastSyncErrorMeta = const VerificationMeta(
+    'lastSyncError',
+  );
+  @override
+  late final GeneratedColumn<String> lastSyncError = GeneratedColumn<String>(
+    'last_sync_error',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -133,6 +155,8 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
     total,
     version,
     syncStatus,
+    serverSnapshot,
+    lastSyncError,
     createdAt,
     updatedAt,
   ];
@@ -194,6 +218,24 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
       context.handle(
         _versionMeta,
         version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('server_snapshot')) {
+      context.handle(
+        _serverSnapshotMeta,
+        serverSnapshot.isAcceptableOrUnknown(
+          data['server_snapshot']!,
+          _serverSnapshotMeta,
+        ),
+      );
+    }
+    if (data.containsKey('last_sync_error')) {
+      context.handle(
+        _lastSyncErrorMeta,
+        lastSyncError.isAcceptableOrUnknown(
+          data['last_sync_error']!,
+          _lastSyncErrorMeta,
+        ),
       );
     }
     if (data.containsKey('created_at')) {
@@ -263,6 +305,14 @@ class $OrdersTable extends Orders with TableInfo<$OrdersTable, Order> {
           data['${effectivePrefix}sync_status'],
         )!,
       ),
+      serverSnapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}server_snapshot'],
+      ),
+      lastSyncError: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}last_sync_error'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -299,6 +349,13 @@ class Order extends DataClass implements Insertable<Order> {
   /// The server's optimistic-lock version. Null until the order is synced.
   final int? version;
   final SyncStatus syncStatus;
+
+  /// The server's copy of the order as JSON, kept when an update comes back
+  /// 409 so the conflict screen can show both sides without another request.
+  final String? serverSnapshot;
+
+  /// Why the last attempt to sync this order failed, in words for the seller.
+  final String? lastSyncError;
   final DateTime createdAt;
   final DateTime updatedAt;
   const Order({
@@ -311,6 +368,8 @@ class Order extends DataClass implements Insertable<Order> {
     required this.total,
     this.version,
     required this.syncStatus,
+    this.serverSnapshot,
+    this.lastSyncError,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -344,6 +403,12 @@ class Order extends DataClass implements Insertable<Order> {
         $OrdersTable.$convertersyncStatus.toSql(syncStatus),
       );
     }
+    if (!nullToAbsent || serverSnapshot != null) {
+      map['server_snapshot'] = Variable<String>(serverSnapshot);
+    }
+    if (!nullToAbsent || lastSyncError != null) {
+      map['last_sync_error'] = Variable<String>(lastSyncError);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -366,6 +431,12 @@ class Order extends DataClass implements Insertable<Order> {
           ? const Value.absent()
           : Value(version),
       syncStatus: Value(syncStatus),
+      serverSnapshot: serverSnapshot == null && nullToAbsent
+          ? const Value.absent()
+          : Value(serverSnapshot),
+      lastSyncError: lastSyncError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSyncError),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -390,6 +461,8 @@ class Order extends DataClass implements Insertable<Order> {
       syncStatus: $OrdersTable.$convertersyncStatus.fromJson(
         serializer.fromJson<String>(json['syncStatus']),
       ),
+      serverSnapshot: serializer.fromJson<String?>(json['serverSnapshot']),
+      lastSyncError: serializer.fromJson<String?>(json['lastSyncError']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -411,6 +484,8 @@ class Order extends DataClass implements Insertable<Order> {
       'syncStatus': serializer.toJson<String>(
         $OrdersTable.$convertersyncStatus.toJson(syncStatus),
       ),
+      'serverSnapshot': serializer.toJson<String?>(serverSnapshot),
+      'lastSyncError': serializer.toJson<String?>(lastSyncError),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
@@ -426,6 +501,8 @@ class Order extends DataClass implements Insertable<Order> {
     Money? total,
     Value<int?> version = const Value.absent(),
     SyncStatus? syncStatus,
+    Value<String?> serverSnapshot = const Value.absent(),
+    Value<String?> lastSyncError = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
   }) => Order(
@@ -438,6 +515,12 @@ class Order extends DataClass implements Insertable<Order> {
     total: total ?? this.total,
     version: version.present ? version.value : this.version,
     syncStatus: syncStatus ?? this.syncStatus,
+    serverSnapshot: serverSnapshot.present
+        ? serverSnapshot.value
+        : this.serverSnapshot,
+    lastSyncError: lastSyncError.present
+        ? lastSyncError.value
+        : this.lastSyncError,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -460,6 +543,12 @@ class Order extends DataClass implements Insertable<Order> {
       syncStatus: data.syncStatus.present
           ? data.syncStatus.value
           : this.syncStatus,
+      serverSnapshot: data.serverSnapshot.present
+          ? data.serverSnapshot.value
+          : this.serverSnapshot,
+      lastSyncError: data.lastSyncError.present
+          ? data.lastSyncError.value
+          : this.lastSyncError,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -477,6 +566,8 @@ class Order extends DataClass implements Insertable<Order> {
           ..write('total: $total, ')
           ..write('version: $version, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('serverSnapshot: $serverSnapshot, ')
+          ..write('lastSyncError: $lastSyncError, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -494,6 +585,8 @@ class Order extends DataClass implements Insertable<Order> {
     total,
     version,
     syncStatus,
+    serverSnapshot,
+    lastSyncError,
     createdAt,
     updatedAt,
   );
@@ -510,6 +603,8 @@ class Order extends DataClass implements Insertable<Order> {
           other.total == this.total &&
           other.version == this.version &&
           other.syncStatus == this.syncStatus &&
+          other.serverSnapshot == this.serverSnapshot &&
+          other.lastSyncError == this.lastSyncError &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -524,6 +619,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
   final Value<Money> total;
   final Value<int?> version;
   final Value<SyncStatus> syncStatus;
+  final Value<String?> serverSnapshot;
+  final Value<String?> lastSyncError;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
@@ -537,6 +634,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     this.total = const Value.absent(),
     this.version = const Value.absent(),
     this.syncStatus = const Value.absent(),
+    this.serverSnapshot = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -551,6 +650,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     required Money total,
     this.version = const Value.absent(),
     required SyncStatus syncStatus,
+    this.serverSnapshot = const Value.absent(),
+    this.lastSyncError = const Value.absent(),
     required DateTime createdAt,
     required DateTime updatedAt,
     this.rowid = const Value.absent(),
@@ -572,6 +673,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Expression<int>? total,
     Expression<int>? version,
     Expression<String>? syncStatus,
+    Expression<String>? serverSnapshot,
+    Expression<String>? lastSyncError,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
@@ -586,6 +689,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       if (total != null) 'total_cents': total,
       if (version != null) 'version': version,
       if (syncStatus != null) 'sync_status': syncStatus,
+      if (serverSnapshot != null) 'server_snapshot': serverSnapshot,
+      if (lastSyncError != null) 'last_sync_error': lastSyncError,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -602,6 +707,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
     Value<Money>? total,
     Value<int?>? version,
     Value<SyncStatus>? syncStatus,
+    Value<String?>? serverSnapshot,
+    Value<String?>? lastSyncError,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
@@ -616,6 +723,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
       total: total ?? this.total,
       version: version ?? this.version,
       syncStatus: syncStatus ?? this.syncStatus,
+      serverSnapshot: serverSnapshot ?? this.serverSnapshot,
+      lastSyncError: lastSyncError ?? this.lastSyncError,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -658,6 +767,12 @@ class OrdersCompanion extends UpdateCompanion<Order> {
         $OrdersTable.$convertersyncStatus.toSql(syncStatus.value),
       );
     }
+    if (serverSnapshot.present) {
+      map['server_snapshot'] = Variable<String>(serverSnapshot.value);
+    }
+    if (lastSyncError.present) {
+      map['last_sync_error'] = Variable<String>(lastSyncError.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -682,6 +797,8 @@ class OrdersCompanion extends UpdateCompanion<Order> {
           ..write('total: $total, ')
           ..write('version: $version, ')
           ..write('syncStatus: $syncStatus, ')
+          ..write('serverSnapshot: $serverSnapshot, ')
+          ..write('lastSyncError: $lastSyncError, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
@@ -2558,6 +2675,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CustomersTable customers = $CustomersTable(this);
   late final $ProductsTable products = $ProductsTable(this);
   late final $SyncQueueTable syncQueue = $SyncQueueTable(this);
+  late final Index syncQueueOrderLocalId = Index(
+    'sync_queue_order_local_id',
+    'CREATE INDEX sync_queue_order_local_id ON sync_queue (order_local_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2568,6 +2689,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     customers,
     products,
     syncQueue,
+    syncQueueOrderLocalId,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -2598,6 +2720,8 @@ typedef $$OrdersTableCreateCompanionBuilder = OrdersCompanion Function({
   required Money total,
   Value<int?> version,
   required SyncStatus syncStatus,
+  Value<String?> serverSnapshot,
+  Value<String?> lastSyncError,
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<int> rowid,
@@ -2612,6 +2736,8 @@ typedef $$OrdersTableUpdateCompanionBuilder = OrdersCompanion Function({
   Value<Money> total,
   Value<int?> version,
   Value<SyncStatus> syncStatus,
+  Value<String?> serverSnapshot,
+  Value<String?> lastSyncError,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<int> rowid,
@@ -2713,6 +2839,16 @@ class $$OrdersTableFilterComposer
   get syncStatus => $composableBuilder(
     column: $table.syncStatus,
     builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get serverSnapshot => $composableBuilder(
+    column: $table.serverSnapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnFilters(column),
   );
 
   ColumnFilters<DateTime> get createdAt => $composableBuilder(
@@ -2830,6 +2966,16 @@ class $$OrdersTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get serverSnapshot => $composableBuilder(
+    column: $table.serverSnapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2885,6 +3031,16 @@ class $$OrdersTableAnnotationComposer
         column: $table.syncStatus,
         builder: (column) => column,
       );
+
+  GeneratedColumn<String> get serverSnapshot => $composableBuilder(
+    column: $table.serverSnapshot,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get lastSyncError => $composableBuilder(
+    column: $table.lastSyncError,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2980,6 +3136,8 @@ class $$OrdersTableTableManager
                 Value<Money> total = const Value.absent(),
                 Value<int?> version = const Value.absent(),
                 Value<SyncStatus> syncStatus = const Value.absent(),
+                Value<String?> serverSnapshot = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -2993,6 +3151,8 @@ class $$OrdersTableTableManager
                 total: total,
                 version: version,
                 syncStatus: syncStatus,
+                serverSnapshot: serverSnapshot,
+                lastSyncError: lastSyncError,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -3008,6 +3168,8 @@ class $$OrdersTableTableManager
                 required Money total,
                 Value<int?> version = const Value.absent(),
                 required SyncStatus syncStatus,
+                Value<String?> serverSnapshot = const Value.absent(),
+                Value<String?> lastSyncError = const Value.absent(),
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -3021,6 +3183,8 @@ class $$OrdersTableTableManager
                 total: total,
                 version: version,
                 syncStatus: syncStatus,
+                serverSnapshot: serverSnapshot,
+                lastSyncError: lastSyncError,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,

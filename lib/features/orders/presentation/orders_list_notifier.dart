@@ -4,6 +4,7 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'orders_list_notifier.g.dart';
@@ -64,7 +65,12 @@ class OrdersList extends _$OrdersList {
     return const OrdersListState();
   }
 
-  Future<void> refresh() => _fetch(1);
+  /// Pushes local changes first, without waiting for them: the pull never
+  /// overwrites an order that still has changes to send.
+  Future<void> refresh() {
+    unawaited(ref.read(syncEngineProvider).sync());
+    return _fetch(1);
+  }
 
   /// Called while scrolling, so it stays quiet after a failure; [retry] is the
   /// way out of that.

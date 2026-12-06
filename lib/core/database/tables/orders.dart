@@ -17,6 +17,13 @@ class Orders extends Table {
   /// The server's optimistic-lock version. Null until the order is synced.
   IntColumn get version => integer().nullable()();
   TextColumn get syncStatus => textEnum<SyncStatus>()();
+
+  /// The server's copy of the order as JSON, kept when an update comes back
+  /// 409 so the conflict screen can show both sides without another request.
+  TextColumn get serverSnapshot => text().nullable()();
+
+  /// Why the last attempt to sync this order failed, in words for the seller.
+  TextColumn get lastSyncError => text().nullable()();
   DateTimeColumn get createdAt => dateTime()();
   DateTimeColumn get updatedAt => dateTime()();
 

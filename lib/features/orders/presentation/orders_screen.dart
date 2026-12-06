@@ -5,6 +5,8 @@ import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/presentation/order_status_label.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
+import 'package:field_orders/features/orders/presentation/sync_banner.dart';
+import 'package:field_orders/features/orders/presentation/sync_status_badge.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -42,6 +44,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
       ),
       body: Column(
         children: [
+          const SyncBanner(),
           _StatusFilter(
             selected: _filter,
             onSelected: (status) => setState(() => _filter = status),
@@ -182,7 +185,15 @@ class _OrderTile extends StatelessWidget {
     final date = order.createdAt.toLocal();
     return ListTile(
       title: Text(order.customerName),
-      subtitle: Text('${order.status.label} · ${_formatDate(date)}'),
+      isThreeLine: true,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${order.status.label} · ${_formatDate(date)}'),
+          const SizedBox(height: 2),
+          SyncStatusBadge(status: order.syncStatus),
+        ],
+      ),
       trailing: Text('R\$ ${order.total.toDecimalString()}'),
       onTap: () => context.push(orderPath(order.localId)),
     );

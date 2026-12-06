@@ -4,6 +4,7 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -165,7 +166,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
       await repository.updateOrder(localId, draft);
     }
     // The order is already safe on the device; this only tries to send it.
-    unawaited(repository.syncPending());
+    unawaited(ref.read(syncEngineProvider).sync());
     if (mounted) context.pop();
   }
 

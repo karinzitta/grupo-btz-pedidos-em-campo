@@ -10,6 +10,7 @@ import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/network/api_client_provider.dart';
 import 'package:field_orders/core/network/api_response.dart';
 import 'package:field_orders/core/network/api_routes.dart';
+import 'package:field_orders/core/sync/retry_delay.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
@@ -24,19 +25,38 @@ class OrderDetail {
 }
 
 class OrdersRepository {
-  OrdersRepository({required this._api, required this._db});
+  OrdersRepository({
+    required this._api,
+    required this._db,
+    this._now = DateTime.now,
+  });
 
   static const pageSize = 20;
 
+  /// How far the device clock may be ahead of the server's, when deciding
+  /// whether an order on the server is older than the one being sent.
+  static const _clockSkew = Duration(minutes: 10);
+
   final ApiClient _api;
   final AppDatabase _db;
-  var _syncing = false;
+  final DateTime Function() _now;
 
   Stream<List<Order>> watchOrders({OrderStatus? status}) {
     final query = _db.select(_db.orders)
       ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]);
     if (status != null) query.where((o) => o.status.equalsValue(status));
     return query.watch();
+  }
+
+  /// Orders with changes the server has not accepted yet. A conflicted order is
+  /// not counted: it is waiting for the user, not for the network.
+  Stream<int> watchPendingCount() {
+    final count = _db.orders.localId.count();
+    return (_db.selectOnly(_db.orders)
+          ..addColumns([count])
+          ..where(_db.orders.syncStatus.equalsValue(SyncStatus.pending)))
+        .map((row) => row.read(count)!)
+        .watchSingle();
   }
 
   /// Saves one page from the server and returns whether there is a next one.
@@ -202,22 +222,38 @@ class OrdersRepository {
         await _replaceItems(localId, draft);
 
         // An edit before the first sync, or a second edit, only changes what
-        // the queued request will send.
+        // the queued request will send. A create that may already be on the
+        // server keeps its payload, which is what the duplicate check matches
+        // against, and the edit goes out as an update behind it.
         final queued =
-            await (_db.select(_db.syncQueue)..where(
-                  (q) =>
-                      q.orderLocalId.equals(localId) &
-                      q.operation.isInValues([
-                        SyncOperation.create,
-                        SyncOperation.update,
-                      ]),
-                ))
+            await (_db.select(_db.syncQueue)
+                  ..where(
+                    (q) =>
+                        q.orderLocalId.equals(localId) &
+                        q.operation.isInValues([
+                          SyncOperation.create,
+                          SyncOperation.update,
+                        ]),
+                  )
+                  ..orderBy([(q) => OrderingTerm.desc(q.id)])
+                  ..limit(1))
                 .getSingleOrNull();
         final payload = jsonEncode(draft.toPayload());
-        if (queued != null) {
-          await (_db.update(_db.syncQueue)
-                ..where((q) => q.id.equals(queued.id)))
-              .write(SyncQueueCompanion(payload: Value(payload)));
+        final maybeSent =
+            queued?.operation == SyncOperation.create &&
+            queued?.sendingSince != null;
+        if (queued != null && !maybeSent) {
+          await (_db.update(
+            _db.syncQueue,
+          )..where((q) => q.id.equals(queued.id))).write(
+            SyncQueueCompanion(
+              payload: Value(payload),
+              // The edit may be the fix for a rejected request.
+              lastError: const Value(null),
+              attempts: const Value(0),
+              nextAttemptAt: const Value(null),
+            ),
+          );
         } else {
           await _db
               .into(_db.syncQueue)
@@ -287,46 +323,95 @@ class OrdersRepository {
     _db.orders,
   )..where((o) => o.localId.equals(localId))).getSingleOrNull();
 
-  /// Sends the queue in order until the first failure that is not specific to
-  /// one order. Orders that fail for their own reasons are skipped, so they do
-  /// not hold back the others.
+  /// Sends what is due, oldest first, until something fails for a reason that
+  /// affects every order (offline, rate limit, server down, signed out). A
+  /// failure that belongs to one order only holds back that order. Running it
+  /// one at a time is the caller's job: see `SyncEngine`.
   Future<void> syncPending() async {
-    if (_syncing) return;
-    _syncing = true;
-    try {
-      final skipped = <String>{};
-      while (true) {
-        final next =
-            await (_db.select(_db.syncQueue)
-                  ..where((q) => q.orderLocalId.isNotIn(skipped))
-                  ..orderBy([(q) => OrderingTerm.asc(q.id)])
-                  ..limit(1))
-                .getSingleOrNull();
-        if (next == null) return;
-        try {
-          await _send(next);
-        } on ValidationException catch (error) {
-          await _rejected(next, error.message);
-          skipped.add(next.orderLocalId);
-        } on ConflictException {
-          await _markConflict(next);
-          skipped.add(next.orderLocalId);
-        } on ForbiddenException {
-          // Only an admin can invoice. The local change cannot be sent, so the
-          // order needs the same way out as a conflict.
-          await _markConflict(next);
-          skipped.add(next.orderLocalId);
-        } on NotFoundException {
-          await _markConflict(next);
-          skipped.add(next.orderLocalId);
-        } on ApiException {
-          // Offline, rate limited, server down or signed out: try again later.
-          return;
+    while (true) {
+      final next = (await _queueHeads()).due(_now()).firstOrNull;
+      if (next == null) return;
+      try {
+        await _send(next);
+      } on ValidationException catch (error) {
+        await _rejected(next, error.message);
+      } on ConflictException {
+        await _markConflict(next);
+      } on ForbiddenException {
+        // Only an admin can invoice. The local change cannot be sent, so the
+        // order needs the same way out as a conflict.
+        await _markConflict(next);
+      } on NotFoundException {
+        await _markConflict(next);
+      } on ApiException catch (error) {
+        // The queue stays as it is: the auth state decides when it resumes.
+        if (error is! SessionExpiredException &&
+            error is! InvalidApiKeyException) {
+          await _retryLater(next, error);
         }
+        return;
       }
-    } finally {
-      _syncing = false;
     }
+  }
+
+  /// The oldest operation of each order that can go out. Later operations of
+  /// the same order never jump ahead of it, and an order in conflict or with a
+  /// rejected operation waits for the user.
+  Future<List<QueuedOperation>> _queueHeads() async {
+    final queue = await (_db.select(
+      _db.syncQueue,
+    )..orderBy([(q) => OrderingTerm.asc(q.id)])).get();
+    final conflicted =
+        (await (_db.select(_db.orders)
+                  ..where((o) => o.syncStatus.equalsValue(SyncStatus.conflict)))
+                .get())
+            .map((o) => o.localId)
+            .toSet();
+    final seen = <String>{};
+    return [
+      for (final operation in queue)
+        if (seen.add(operation.orderLocalId) &&
+            operation.lastError == null &&
+            !conflicted.contains(operation.orderLocalId))
+          operation,
+    ];
+  }
+
+  /// When the queue next has something to try, if it is only waiting on a
+  /// backoff.
+  Future<DateTime?> nextRetryAt() async {
+    final now = _now();
+    final waits = [
+      for (final operation in await _queueHeads())
+        if (operation.nextAttemptAt case final at? when at.isAfter(now)) at,
+    ];
+    if (waits.isEmpty) return null;
+    return waits.reduce((a, b) => a.isBefore(b) ? a : b);
+  }
+
+  /// Back online: the waits were caused by the connection, not by the server,
+  /// so they no longer apply.
+  Future<void> clearBackoff() => _db
+      .update(_db.syncQueue)
+      .write(const SyncQueueCompanion(nextAttemptAt: Value(null)));
+
+  Future<void> _retryLater(
+    QueuedOperation operation,
+    ApiException error,
+  ) async {
+    final attempts = operation.attempts + 1;
+    final wait = switch (error) {
+      RateLimitedException(:final retryAfter?) => retryAfter,
+      _ => retryDelay(attempts),
+    };
+    await (_db.update(
+      _db.syncQueue,
+    )..where((q) => q.id.equals(operation.id))).write(
+      SyncQueueCompanion(
+        attempts: Value(attempts),
+        nextAttemptAt: Value(_now().add(wait)),
+      ),
+    );
   }
 
   Future<void> _send(QueuedOperation operation) async {
@@ -338,26 +423,32 @@ class OrdersRepository {
       return;
     }
     final body = jsonDecode(operation.payload) as Json;
+    // A create that was sent before and never answered may have made it to the
+    // server, and the API has no idempotency key. Look for it first; if the
+    // lookup fails nothing is sent, so the next try starts from the same doubt.
+    final found =
+        operation.operation == SyncOperation.create &&
+            operation.sendingSince != null
+        ? await _findSentCreate(order, body)
+        : null;
     final ApiResponse response;
-    // Set before the request and kept on a network failure: the server may
-    // have received it, and resending a create could duplicate the order.
-    await (_db.update(_db.syncQueue)..where((q) => q.id.equals(operation.id)))
-        .write(SyncQueueCompanion(sendingSince: Value(DateTime.now())));
-    switch (operation.operation) {
-      case SyncOperation.create:
-        response = await _api.post(ordersPath, body: body);
-      case SyncOperation.update:
-        response = await _api.put(
-          '$ordersPath/${order.serverUuid}',
-          body: {...body, 'version': order.version},
-        );
-      case SyncOperation.status:
-        response = await _api.patch(
-          '$ordersPath/${order.serverUuid}/status',
-          body: {...body, 'version': order.version},
-        );
-      case SyncOperation.delete:
-        throw UnsupportedError('delete is not queued yet');
+    if (found != null) {
+      response = ApiResponse(statusCode: 200, data: found);
+    } else {
+      // Set before the request and kept on a network failure: the server may
+      // have received it, and resending a create could duplicate the order.
+      await (_db.update(_db.syncQueue)..where((q) => q.id.equals(operation.id)))
+          .write(SyncQueueCompanion(sendingSince: Value(_now())));
+      try {
+        response = await _request(operation.operation, order, body);
+      } on RateLimitedException {
+        // A 429 means the request was refused, so there is nothing to wonder
+        // about.
+        await (_db.update(_db.syncQueue)
+              ..where((q) => q.id.equals(operation.id)))
+            .write(const SyncQueueCompanion(sendingSince: Value(null)));
+        rethrow;
+      }
     }
     await _db.transaction(() async {
       await _writeServer(response.object, localId: order.localId);
@@ -366,6 +457,71 @@ class OrdersRepository {
       )..where((q) => q.id.equals(operation.id))).go();
       await _keepLocalChanges(order.localId);
     });
+  }
+
+  Future<ApiResponse> _request(
+    SyncOperation operation,
+    Order order,
+    Json body,
+  ) => switch (operation) {
+    SyncOperation.create => _api.post(ordersPath, body: body),
+    SyncOperation.update => _api.put(
+      '$ordersPath/${order.serverUuid}',
+      body: {...body, 'version': order.version},
+    ),
+    SyncOperation.status => _api.patch(
+      '$ordersPath/${order.serverUuid}/status',
+      body: {...body, 'version': order.version},
+    ),
+    SyncOperation.delete => throw UnsupportedError('delete is not queued yet'),
+  };
+
+  /// Looks for the order a previous, unanswered create may have made. The list
+  /// is newest first, so it stops at the first order older than the local one.
+  /// An order already linked to a local one is somebody else's.
+  Future<Json?> _findSentCreate(Order order, Json sent) async {
+    final earliest = order.createdAt.subtract(_clockSkew);
+    final claimed = {
+      for (final o in await _db.select(_db.orders).get()) ?o.serverUuid,
+    };
+    for (var page = 1; ; page++) {
+      final response = await _api.get(
+        ordersPath,
+        query: {
+          'page': page,
+          'per_page': 100,
+          'customer_uuid': sent['customer_uuid'],
+        },
+      );
+      for (final row in response.list) {
+        if (DateTime.parse(row['created_at']! as String).isBefore(earliest)) {
+          return null;
+        }
+        final uuid = row['uuid']! as String;
+        if (claimed.contains(uuid) || !_sameNotes(row, sent)) continue;
+        final Json detail;
+        try {
+          detail = (await _api.get('$ordersPath/$uuid')).object;
+        } on NotFoundException {
+          continue;
+        }
+        if (_sameItems(detail, sent)) return detail;
+      }
+      if (!(response.meta?.hasNextPage ?? false)) return null;
+    }
+  }
+
+  bool _sameNotes(Json server, Json sent) =>
+      ((server['notes'] as String?) ?? '').trim() ==
+      ((sent['notes'] as String?) ?? '').trim();
+
+  bool _sameItems(Json server, Json sent) {
+    List<String> keys(List<Object?> items) => [
+      for (final item in items.cast<Json>())
+        '${item['product_uuid']}:${item['quantity']}',
+    ]..sort();
+    return keys(server['items'] as List<Object?>? ?? const []).join(',') ==
+        keys(sent['items']! as List<Object?>).join(',');
   }
 
   /// The server's answer describes the order before the operations still in
@@ -407,9 +563,18 @@ class OrdersRepository {
           .write(const OrdersCompanion(syncStatus: Value(SyncStatus.conflict)));
 }
 
+extension on List<QueuedOperation> {
+  Iterable<QueuedOperation> due(DateTime now) =>
+      where((q) => q.nextAttemptAt?.isAfter(now) != true);
+}
+
 @riverpod
 Stream<OrderDetail?> orderDetail(Ref ref, String localId) =>
     ref.watch(ordersRepositoryProvider).watchOrder(localId);
+
+@riverpod
+Stream<int> pendingOrders(Ref ref) =>
+    ref.watch(ordersRepositoryProvider).watchPendingCount();
 
 @Riverpod(keepAlive: true)
 OrdersRepository ordersRepository(Ref ref) => OrdersRepository(

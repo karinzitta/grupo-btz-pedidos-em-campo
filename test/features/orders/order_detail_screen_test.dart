@@ -1,10 +1,12 @@
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
+import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/auth/domain/app_user.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/order_detail_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +14,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
+
+class _MockSyncEngine extends Mock implements SyncEngine {}
 
 class _SignedInAs extends Auth {
   _SignedInAs(this.role);
@@ -59,13 +63,15 @@ OrderDetail _detail(
 
 void main() {
   late _MockOrdersRepository repository;
+  late _MockSyncEngine engine;
 
   setUpAll(() => registerFallbackValue(OrderStatus.draft));
 
   setUp(() {
     repository = _MockOrdersRepository();
     when(() => repository.fetchDetail(any())).thenAnswer((_) async {});
-    when(() => repository.syncPending()).thenAnswer((_) async {});
+    engine = _MockSyncEngine();
+    when(() => engine.sync()).thenAnswer((_) async {});
     when(() => repository.changeStatus(any(), any())).thenAnswer((_) async {});
   });
 
@@ -80,6 +86,7 @@ void main() {
       ProviderScope(
         overrides: [
           ordersRepositoryProvider.overrideWithValue(repository),
+          syncEngineProvider.overrideWithValue(engine),
           authProvider.overrideWith(() => _SignedInAs(role)),
         ],
         child: const MaterialApp(home: OrderDetailScreen(localId: 'order-1')),
@@ -101,7 +108,7 @@ void main() {
 
     verify(() => repository.changeStatus('order-1', OrderStatus.sent))
         .called(1);
-    verify(() => repository.syncPending()).called(1);
+    verify(() => engine.sync()).called(1);
   });
 
   testWidgets('cancelling the dialog changes nothing', (tester) async {
@@ -140,5 +147,14 @@ void main() {
     );
 
     expect(find.textContaining('Mark as'), findsNothing);
+  });
+
+  testWidgets('shows where the order stands with the server', (tester) async {
+    await show(
+      tester,
+      _detail(OrderStatus.draft, syncStatus: SyncStatus.pending),
+    );
+
+    expect(find.text('Pending'), findsOneWidget);
   });
 }

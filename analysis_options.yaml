@@ -9,6 +9,7 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    - test/generated_migrations/**
 
 linter:
   rules:
