@@ -107,6 +107,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             refreshError: _refreshError,
             nextStatus: _nextStatus(value.order, isAdmin: isAdmin),
             onAdvance: _advance,
+            onResolve: () => context.push(conflictPath(widget.localId)),
           ),
         ),
         AsyncError(:final error) => Center(child: Text('$error')),
@@ -134,6 +135,7 @@ class _Content extends StatelessWidget {
     required this.refreshError,
     required this.nextStatus,
     required this.onAdvance,
+    required this.onResolve,
   });
 
   final Order order;
@@ -141,6 +143,7 @@ class _Content extends StatelessWidget {
   final ApiException? refreshError;
   final OrderStatus? nextStatus;
   final ValueChanged<OrderStatus> onAdvance;
+  final VoidCallback onResolve;
 
   @override
   Widget build(BuildContext context) {
@@ -150,6 +153,30 @@ class _Content extends StatelessWidget {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
+        if (order.syncStatus == SyncStatus.conflict) ...[
+          Card(
+            color: theme.colorScheme.errorContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 12,
+                children: [
+                  Text(
+                    'The server has a different version of this order. '
+                    'Your changes have not been sent.',
+                    style: TextStyle(color: theme.colorScheme.onErrorContainer),
+                  ),
+                  FilledButton(
+                    onPressed: onResolve,
+                    child: const Text('Review the conflict'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
         Text(order.customerName, style: theme.textTheme.titleLarge),
         const SizedBox(height: 4),
         Text(order.status.label),

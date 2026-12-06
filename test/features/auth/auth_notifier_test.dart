@@ -152,4 +152,90 @@ void main() {
 
     expect(container.read(authProvider).value, isA<SignedIn>());
   });
+
+  group('signing in and out', () {
+    Future<ProviderContainer> signedOutContainer() async {
+      FlutterSecureStorage.setMockInitialValues({'api_key': 'the-key'});
+      final container = ProviderContainer(
+        overrides: [
+          authRepositoryProvider.overrideWithValue(repository),
+          appDatabaseProvider.overrideWithValue(db),
+        ],
+      );
+      addTearDown(container.dispose);
+      expect(await container.read(authProvider.future), isA<SignedOut>());
+      return container;
+    }
+
+    test('a login signs the user in', () async {
+      final container = await signedOutContainer();
+      when(() => repository.login('seller@example.com', 'secret'))
+          .thenAnswer((_) async => _seller);
+
+      await container
+          .read(authProvider.notifier)
+          .login('seller@example.com', 'secret');
+
+      final state = container.read(authProvider).value;
+      expect((state! as SignedIn).user.email, 'seller@example.com');
+    });
+
+    test('wrong credentials leave the user signed out', () async {
+      final container = await signedOutContainer();
+      when(() => repository.login(any(), any()))
+          .thenThrow(const WrongCredentialsException('wrong'));
+
+      await expectLater(
+        container.read(authProvider.notifier).login('seller@example.com', 'x'),
+        throwsA(isA<WrongCredentialsException>()),
+      );
+
+      expect(container.read(authProvider).value, isA<SignedOut>());
+    });
+
+    test('signing out keeps the local orders and the sync queue', () async {
+      final container = await signedInContainer();
+      when(repository.logout).thenAnswer((_) async {});
+      final now = DateTime.utc(2026, 12, 4, 10);
+      await db
+          .into(db.orders)
+          .insert(
+            OrdersCompanion.insert(
+              localId: 'order-1',
+              customerUuid: 'customer-1',
+              customerName: 'Mercado Bom Preço Ltda',
+              status: OrderStatus.draft,
+              total: Money.parse('18.90'),
+              syncStatus: SyncStatus.pending,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await db
+          .into(db.syncQueue)
+          .insert(
+            SyncQueueCompanion.insert(
+              orderLocalId: 'order-1',
+              operation: SyncOperation.create,
+              payload: '{}',
+            ),
+          );
+
+      await container.read(authProvider.notifier).logout();
+
+      expect(container.read(authProvider).value, isA<SignedOut>());
+      expect(await db.select(db.orders).get(), hasLength(1));
+      expect(await db.select(db.syncQueue).get(), hasLength(1));
+    });
+  });
+
+  test('asks for a key when none is stored or built in', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [authRepositoryProvider.overrideWithValue(repository)],
+    );
+    addTearDown(container.dispose);
+
+    expect(await container.read(authProvider.future), isA<NeedsApiKey>());
+  });
 }

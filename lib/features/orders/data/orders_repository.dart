@@ -11,7 +11,9 @@ import 'package:field_orders/core/network/api_client_provider.dart';
 import 'package:field_orders/core/network/api_response.dart';
 import 'package:field_orders/core/network/api_routes.dart';
 import 'package:field_orders/core/sync/retry_delay.dart';
+import 'package:field_orders/features/orders/domain/order_conflict.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
+import 'package:field_orders/features/orders/domain/order_snapshot.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
@@ -111,6 +113,10 @@ class OrdersRepository {
             total: Money.parse(json['total']! as String),
             version: Value(json['version']! as int),
             syncStatus: SyncStatus.synced,
+            // Whatever was kept about a conflict is stale once the server's
+            // version is what the order holds.
+            serverSnapshot: const Value(null),
+            lastSyncError: const Value(null),
             createdAt: DateTime.parse(json['created_at']! as String),
             updatedAt: DateTime.parse(json['updated_at']! as String),
           ),
@@ -337,10 +343,12 @@ class OrdersRepository {
         await _rejected(next, error.message);
       } on ConflictException {
         await _markConflict(next);
+        await _keepServerCopy(next);
       } on ForbiddenException {
         // Only an admin can invoice. The local change cannot be sent, so the
         // order needs the same way out as a conflict.
         await _markConflict(next);
+        await _keepServerCopy(next);
       } on NotFoundException {
         await _markConflict(next);
       } on ApiException catch (error) {
@@ -557,6 +565,137 @@ class OrdersRepository {
         ),
       );
 
+  /// The 409 does not carry the server's order, so it is fetched to put it next
+  /// to the local one. A failure here is not the order's problem: the conflict
+  /// screen fetches it again, and falls back on this copy when offline.
+  Future<void> _keepServerCopy(QueuedOperation operation) async {
+    final order = await _order(operation.orderLocalId);
+    if (order == null) return;
+    try {
+      final response = await _api.get('$ordersPath/${order.serverUuid}');
+      await _storeServerCopy(operation.orderLocalId, response.object);
+    } on ApiException {
+      return;
+    }
+  }
+
+  Future<void> _storeServerCopy(String localId, Json server) =>
+      (_db.update(_db.orders)..where((o) => o.localId.equals(localId))).write(
+        OrdersCompanion(serverSnapshot: Value(jsonEncode(server))),
+      );
+
+  /// Brings the server's order up to date for the conflict screen. Offline, the
+  /// copy kept when the conflict happened is used instead.
+  Future<OrderConflict> fetchConflict(String localId) async {
+    final order = await _order(localId);
+    if (order == null) throw StateError('Unknown order $localId');
+    final Json server;
+    try {
+      server = (await _api.get('$ordersPath/${order.serverUuid}')).object;
+      await _storeServerCopy(localId, server);
+    } on NotFoundException {
+      await (_db.update(_db.orders)..where((o) => o.localId.equals(localId)))
+          .write(const OrdersCompanion(serverSnapshot: Value(null)));
+      return const OrderConflict(server: null, canKeepMine: false);
+    } on NetworkException {
+      final kept = order.serverSnapshot;
+      if (kept == null) rethrow;
+      return _conflictWith(order, jsonDecode(kept) as Json);
+    }
+    return _conflictWith(order, server);
+  }
+
+  Future<OrderConflict> _conflictWith(Order order, Json server) async =>
+      OrderConflict(
+        server: OrderSnapshot.fromJson(server),
+        canKeepMine: await _acceptsLocalChange(order, server),
+      );
+
+  /// Whether the oldest queued change would go through against [server]: the
+  /// order must be in the state the change starts from, and ahead of the
+  /// version the app has (otherwise the same request fails the same way).
+  Future<bool> _acceptsLocalChange(Order order, Json server) async {
+    final head =
+        await (_db.select(_db.syncQueue)
+              ..where((q) => q.orderLocalId.equals(order.localId))
+              ..orderBy([(q) => OrderingTerm.asc(q.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    if (head == null) return false;
+    final startsFrom = switch (head.operation) {
+      SyncOperation.update => OrderStatus.draft,
+      SyncOperation.status => switch ((jsonDecode(head.payload)
+          as Json)['status']) {
+        'sent' => OrderStatus.draft,
+        'invoiced' => OrderStatus.sent,
+        _ => null,
+      },
+      _ => null,
+    };
+    return startsFrom != null &&
+        server['status'] == startsFrom.name &&
+        (server['version']! as int) > (order.version ?? 0);
+  }
+
+  /// Sends the local change again, now against the server's version.
+  Future<void> keepMine(String localId) => _db.transaction(() async {
+    final order = await _conflicted(localId);
+    final server = jsonDecode(order.serverSnapshot!) as Json;
+    if (!await _acceptsLocalChange(order, server)) {
+      throw StateError('The server no longer accepts this change');
+    }
+    await (_db.update(
+      _db.orders,
+    )..where((o) => o.localId.equals(localId))).write(
+      OrdersCompanion(
+        version: Value(server['version']! as int),
+        syncStatus: const Value(SyncStatus.pending),
+        serverSnapshot: const Value(null),
+      ),
+    );
+    await (_db.update(
+      _db.syncQueue,
+    )..where((q) => q.orderLocalId.equals(localId))).write(
+      const SyncQueueCompanion(
+        attempts: Value(0),
+        nextAttemptAt: Value(null),
+        lastError: Value(null),
+        sendingSince: Value(null),
+      ),
+    );
+  });
+
+  /// Drops the local changes and takes the server's order as it is.
+  Future<void> useServer(String localId) => _db.transaction(() async {
+    final order = await _conflicted(localId);
+    await (_db.delete(
+      _db.syncQueue,
+    )..where((q) => q.orderLocalId.equals(localId))).go();
+    await _writeServer(
+      jsonDecode(order.serverSnapshot!) as Json,
+      localId: localId,
+    );
+  });
+
+  /// For an order the server no longer has: nothing is left to keep.
+  Future<void> discard(String localId) => _db.transaction(() async {
+    await _conflicted(localId, needsServerCopy: false);
+    await _db.orders.deleteWhere((o) => o.localId.equals(localId));
+  });
+
+  Future<Order> _conflicted(
+    String localId, {
+    bool needsServerCopy = true,
+  }) async {
+    final order = await _order(localId);
+    if (order == null ||
+        order.syncStatus != SyncStatus.conflict ||
+        (needsServerCopy && order.serverSnapshot == null)) {
+      throw StateError('Order $localId has no conflict to resolve');
+    }
+    return order;
+  }
+
   Future<void> _markConflict(QueuedOperation operation) =>
       (_db.update(_db.orders)
             ..where((o) => o.localId.equals(operation.orderLocalId)))
@@ -571,6 +710,10 @@ extension on List<QueuedOperation> {
 @riverpod
 Stream<OrderDetail?> orderDetail(Ref ref, String localId) =>
     ref.watch(ordersRepositoryProvider).watchOrder(localId);
+
+@riverpod
+Future<OrderConflict> orderConflict(Ref ref, String localId) =>
+    ref.watch(ordersRepositoryProvider).fetchConflict(localId);
 
 @riverpod
 Stream<int> pendingOrders(Ref ref) =>

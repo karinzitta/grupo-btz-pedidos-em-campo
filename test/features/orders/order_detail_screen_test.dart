@@ -157,4 +157,23 @@ void main() {
 
     expect(find.text('Pending'), findsOneWidget);
   });
+
+  testWidgets('a conflicted order points to its resolution', (tester) async {
+    await show(
+      tester,
+      _detail(OrderStatus.draft, syncStatus: SyncStatus.conflict),
+    );
+
+    expect(find.text('Conflict'), findsOneWidget);
+    expect(find.text('Review the conflict'), findsOneWidget);
+    expect(find.text('Edit'), findsNothing);
+  });
+
+  testWidgets('an order without a conflict has nothing to review', (
+    tester,
+  ) async {
+    await show(tester, _detail(OrderStatus.draft));
+
+    expect(find.text('Review the conflict'), findsNothing);
+  });
 }

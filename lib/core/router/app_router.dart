@@ -2,6 +2,7 @@ import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/api_key_screen.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/auth/presentation/login_screen.dart';
+import 'package:field_orders/features/orders/presentation/conflict_screen.dart';
 import 'package:field_orders/features/orders/presentation/order_detail_screen.dart';
 import 'package:field_orders/features/orders/presentation/order_form_screen.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
@@ -20,6 +21,7 @@ const newOrderPath = '/orders/new';
 
 String orderPath(String localId) => '$ordersPath/$localId';
 String editOrderPath(String localId) => '${orderPath(localId)}/edit';
+String conflictPath(String localId) => '${orderPath(localId)}/conflict';
 
 /// Where the user belongs comes from the auth state alone. Signing out leaves
 /// the database and the sync queue untouched.
@@ -61,6 +63,11 @@ GoRouter router(Ref ref) {
                 path: 'edit',
                 builder: (_, state) =>
                     OrderFormScreen(localId: state.pathParameters['id']),
+              ),
+              GoRoute(
+                path: 'conflict',
+                builder: (_, state) =>
+                    ConflictScreen(localId: state.pathParameters['id']!),
               ),
             ],
           ),

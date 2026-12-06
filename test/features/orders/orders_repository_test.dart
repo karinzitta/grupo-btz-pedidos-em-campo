@@ -365,6 +365,8 @@ void main() {
         final newId = await repository.createOrder(draft());
         when(() => api.put(any(), body: any(named: 'body')))
             .thenThrow(const ConflictException('stale'));
+        when(() => api.get(any(), query: any(named: 'query')))
+            .thenThrow(const NetworkException('offline'));
         when(() => api.post(any(), body: any(named: 'body'))).thenAnswer(
           (_) async => ApiResponse(statusCode: 201, data: serverDetail('s2')),
         );
@@ -587,6 +589,8 @@ void main() {
       await repository.changeStatus('local-1', OrderStatus.invoiced);
       when(() => api.patch(any(), body: any(named: 'body')))
           .thenThrow(const ForbiddenException('Admins only'));
+      when(() => api.get(any(), query: any(named: 'query')))
+          .thenThrow(const NetworkException('offline'));
 
       await repository.syncPending();
 
@@ -752,6 +756,8 @@ void main() {
       await timed.updateOrder('local-1', draft);
       when(() => api.put(any(), body: any(named: 'body')))
           .thenThrow(const ConflictException('stale'));
+      when(() => api.get(any(), query: any(named: 'query')))
+          .thenThrow(const NetworkException('offline'));
       await timed.syncPending();
       clearInteractions(api);
 
@@ -800,6 +806,257 @@ void main() {
       expect(queued.attempts, 0);
       expect(queued.nextAttemptAt?.toUtc(), isNull);
       expect(queued.lastError, isNull);
+    });
+  });
+
+  test('an order the server no longer has is marked as a conflict', () async {
+    await insertLocal(
+      'local-1',
+      serverUuid: 's1',
+      syncStatus: SyncStatus.synced,
+    );
+    await (db.update(db.orders))
+        .write(const OrdersCompanion(version: Value(1)));
+    await repository.changeStatus('local-1', OrderStatus.sent);
+    when(() => api.patch(any(), body: any(named: 'body')))
+        .thenThrow(const NotFoundException('gone'));
+
+    await repository.syncPending();
+
+    final order = (await db.select(db.orders).get()).single;
+    expect(order.syncStatus, SyncStatus.conflict);
+    expect(order.serverSnapshot, isNull);
+    expect(await db.select(db.syncQueue).get(), hasLength(1));
+  });
+
+  test('asking about a conflict on an unknown order fails loudly', () {
+    expect(() => repository.fetchConflict('nope'), throwsStateError);
+  });
+
+  group('resolving a conflict', () {
+    const draft = OrderDraft(
+      customerUuid: 'customer-1',
+      customerName: 'Mercado Bom Preço Ltda',
+      notes: 'Mine',
+      items: [
+        DraftItem(
+          productUuid: 'product-1',
+          productName: 'Coffee',
+          unitPrice: Money.fromCents(1890),
+          quantity: 5,
+        ),
+      ],
+    );
+
+    Json onServer({String status = 'draft', int version = 2}) => {
+      ..._serverOrder('s1', status: status, total: '56.70', version: version),
+      'notes': 'Theirs',
+      'items': [
+        {
+          'product_uuid': 'product-1',
+          'product_name': 'Coffee',
+          'quantity': 3,
+          'unit_price': '18.90',
+          'total': '56.70',
+          'position': 1,
+        },
+      ],
+    };
+
+    void serverReturns(Json order) =>
+        when(() => api.get('/orders/s1'))
+            .thenAnswer((_) async => ApiResponse(statusCode: 200, data: order));
+
+    Future<Order> only() async => (await db.select(db.orders).get()).single;
+
+    Future<void> syncedOrder({OrderStatus status = OrderStatus.draft}) async {
+      await insertLocal(
+        'local-1',
+        serverUuid: 's1',
+        syncStatus: SyncStatus.synced,
+      );
+      await (db.update(
+        db.orders,
+      )).write(OrdersCompanion(version: const Value(1), status: Value(status)));
+    }
+
+    /// An edit that the server refuses because its copy moved on.
+    Future<void> staleEdit(Json server) async {
+      await syncedOrder();
+      await repository.updateOrder('local-1', draft);
+      when(() => api.put(any(), body: any(named: 'body')))
+          .thenThrow(const ConflictException('stale'));
+      serverReturns(server);
+      await repository.syncPending();
+    }
+
+    test('a 409 marks the order and keeps the server copy', () async {
+      await staleEdit(onServer());
+
+      final order = await only();
+      expect(order.syncStatus, SyncStatus.conflict);
+      expect(order.serverSnapshot, contains('"version":2'));
+      expect(await db.select(db.syncQueue).get(), hasLength(1));
+    });
+
+    test('a newer draft on the server offers both choices', () async {
+      await staleEdit(onServer());
+
+      final conflict = await repository.fetchConflict('local-1');
+
+      expect(conflict.canKeepMine, isTrue);
+      expect(conflict.server?.notes, 'Theirs');
+      expect(conflict.server?.items.single.quantity, 3);
+    });
+
+    test(
+      'a server order that is no longer a draft offers only its own',
+      () async {
+        await staleEdit(onServer(status: 'sent'));
+
+        final conflict = await repository.fetchConflict('local-1');
+
+        expect(conflict.canKeepMine, isFalse);
+        expect(conflict.server?.status, OrderStatus.sent);
+      },
+    );
+
+    test(
+      'a status change can be kept while the server is where it starts',
+      () async {
+        await syncedOrder();
+        await repository.changeStatus('local-1', OrderStatus.sent);
+        when(() => api.patch(any(), body: any(named: 'body')))
+            .thenThrow(const ConflictException('stale'));
+        serverReturns(onServer());
+        await repository.syncPending();
+
+        expect((await repository.fetchConflict('local-1')).canKeepMine, isTrue);
+      },
+    );
+
+    test('a refused invoice offers only the server version', () async {
+      await syncedOrder(status: OrderStatus.sent);
+      await repository.changeStatus('local-1', OrderStatus.invoiced);
+      when(() => api.patch(any(), body: any(named: 'body')))
+          .thenThrow(const ForbiddenException('Admins only'));
+      serverReturns(onServer(status: 'sent', version: 1));
+      await repository.syncPending();
+
+      final conflict = await repository.fetchConflict('local-1');
+
+      expect(conflict.canKeepMine, isFalse);
+      expect(conflict.serverDeleted, isFalse);
+    });
+
+    test(
+      'an order deleted on the server has nothing to compare with',
+      () async {
+        await staleEdit(onServer());
+        when(() => api.get('/orders/s1'))
+            .thenThrow(const NotFoundException('gone'));
+
+        final conflict = await repository.fetchConflict('local-1');
+
+        expect(conflict.serverDeleted, isTrue);
+        expect(conflict.canKeepMine, isFalse);
+        expect((await only()).serverSnapshot, isNull);
+      },
+    );
+
+    test('offline it compares with the copy kept at the conflict', () async {
+      await staleEdit(onServer());
+      when(() => api.get('/orders/s1'))
+          .thenThrow(const NetworkException('offline'));
+
+      final conflict = await repository.fetchConflict('local-1');
+
+      expect(conflict.server?.notes, 'Theirs');
+      expect(conflict.canKeepMine, isTrue);
+    });
+
+    test('offline without a kept copy it reports the network error', () async {
+      await staleEdit(onServer());
+      await (db.update(db.orders))
+          .write(const OrdersCompanion(serverSnapshot: Value(null)));
+      when(() => api.get('/orders/s1'))
+          .thenThrow(const NetworkException('offline'));
+
+      expect(
+        () => repository.fetchConflict('local-1'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test(
+      'keeping mine sends the change again with the server version',
+      () async {
+        await staleEdit(onServer(version: 4));
+        when(() => api.put(any(), body: any(named: 'body'))).thenAnswer(
+          (_) async => ApiResponse(statusCode: 200, data: onServer(version: 5)),
+        );
+
+        await repository.keepMine('local-1');
+        expect((await only()).syncStatus, SyncStatus.pending);
+        await repository.syncPending();
+
+        final body =
+            verify(() => api.put('/orders/s1', body: captureAny(named: 'body')))
+                    .captured
+                    .last
+                as Json;
+        expect(body['version'], 4);
+        expect(body['notes'], 'Mine');
+        final order = await only();
+        expect(order.syncStatus, SyncStatus.synced);
+        expect(order.version, 5);
+        expect(await db.select(db.syncQueue).get(), isEmpty);
+      },
+    );
+
+    test(
+      'keeping mine is refused when the server cannot take the change',
+      () async {
+        await staleEdit(onServer(status: 'sent'));
+
+        expect(() => repository.keepMine('local-1'), throwsStateError);
+        expect((await only()).syncStatus, SyncStatus.conflict);
+      },
+    );
+
+    test(
+      'using the server version replaces the order and empties the queue',
+      () async {
+        await staleEdit(onServer());
+
+        await repository.useServer('local-1');
+
+        final order = await only();
+        expect(order.syncStatus, SyncStatus.synced);
+        expect(order.notes, 'Theirs');
+        expect(order.version, 2);
+        expect(order.serverSnapshot, isNull);
+        expect(await db.select(db.syncQueue).get(), isEmpty);
+        final items = await db.select(db.orderItems).get();
+        expect(items.single.quantity, 3);
+      },
+    );
+
+    test('discarding removes an order the server no longer has', () async {
+      await staleEdit(onServer());
+
+      await repository.discard('local-1');
+
+      expect(await db.select(db.orders).get(), isEmpty);
+      expect(await db.select(db.orderItems).get(), isEmpty);
+      expect(await db.select(db.syncQueue).get(), isEmpty);
+    });
+
+    test('only a conflicted order can be resolved', () async {
+      await syncedOrder();
+
+      expect(() => repository.useServer('local-1'), throwsStateError);
+      expect(() => repository.discard('local-1'), throwsStateError);
     });
   });
 
@@ -960,6 +1217,45 @@ void main() {
         );
         await unanswered();
         serverHas([onServer('s1')]);
+        postWorks();
+
+        await timed.syncPending();
+
+        verify(() => api.post(any(), body: any(named: 'body'))).called(1);
+      },
+    );
+
+    test('keeps looking on the next page of the customer orders', () async {
+      await unanswered();
+      when(() => api.get('/orders', query: any(named: 'query')))
+          .thenAnswer((invocation) async {
+            final page = (invocation.namedArguments[#query]! as Map)['page'];
+            return page == 1
+                ? _page([onServer('other', quantity: 9)], last: 2)
+                : _page([onServer('s1')], page: 2, last: 2);
+          });
+      when(() => api.get('/orders/other')).thenAnswer(
+        (_) async =>
+            ApiResponse(statusCode: 200, data: onServer('other', quantity: 9)),
+      );
+      when(() => api.get('/orders/s1')).thenAnswer(
+        (_) async => ApiResponse(statusCode: 200, data: onServer('s1')),
+      );
+      postWorks();
+
+      await timed.syncPending();
+
+      verifyNever(() => api.post(any(), body: any(named: 'body')));
+      expect((await db.select(db.orders).get()).single.serverUuid, 's1');
+    });
+
+    test(
+      'is sent when the match was deleted before it could be read',
+      () async {
+        await unanswered();
+        serve(_page([onServer('s1')]));
+        when(() => api.get('/orders/s1'))
+            .thenThrow(const NotFoundException('gone'));
         postWorks();
 
         await timed.syncPending();

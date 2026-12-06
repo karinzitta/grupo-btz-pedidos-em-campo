@@ -5,6 +5,7 @@ import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -116,6 +117,31 @@ void main() {
     clearInteractions(repository);
 
     online.add(false);
+    await pumpEventQueue();
+
+    verifyNever(() => repository.syncPending());
+  });
+
+  test('syncs when the app comes back to the foreground', () async {
+    final auth = await start();
+    auth.signIn();
+    await pumpEventQueue();
+    clearInteractions(repository);
+
+    TestWidgetsFlutterBinding.instance
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await pumpEventQueue();
+
+    verify(() => repository.syncPending()).called(1);
+  });
+
+  test('coming back to the foreground while signed out does nothing', () async {
+    await start();
+
+    TestWidgetsFlutterBinding.instance
+      ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+      ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await pumpEventQueue();
 
     verifyNever(() => repository.syncPending());
