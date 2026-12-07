@@ -4,6 +4,7 @@ import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/widgets/action_bar.dart';
 import 'package:field_orders/core/widgets/section_label.dart';
+import 'package:field_orders/core/widgets/total_row.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
@@ -251,7 +252,10 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
           ),
           ActionBar(
             children: [
-              _TotalRow(_estimatedTotal),
+              TotalRow(
+                label: context.l10n.estimatedTotal,
+                amount: _estimatedTotal,
+              ),
               Text(
                 context.l10n.pricesNote,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -387,37 +391,6 @@ class _CustomerField extends StatelessWidget {
       ],
       onChanged: onChanged,
       validator: (value) => value == null ? context.l10n.chooseCustomer : null,
-    );
-  }
-}
-
-class _TotalRow extends StatelessWidget {
-  const _TotalRow(this.total);
-
-  final Money total;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.baseline,
-      textBaseline: TextBaseline.alphabetic,
-      children: [
-        Text(
-          context.l10n.estimatedTotal,
-          style: theme.textTheme.titleSmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const Spacer(),
-        Text(
-          context.money(total),
-          style: theme.textTheme.headlineSmall?.copyWith(
-            fontSize: 22,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ],
     );
   }
 }

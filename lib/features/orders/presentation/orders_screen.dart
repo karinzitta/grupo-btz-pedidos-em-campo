@@ -208,46 +208,77 @@ class _Body extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (list.isLoading) {
-      return const OrdersSkeleton();
-    }
+    if (list.isLoading) return const OrdersSkeleton();
     if (list.hasFailed) {
-      return _Message(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 16,
-          children: [
-            const _MessageIcon(Icons.cloud_off),
-            Text(_describe(context, list.error!), textAlign: TextAlign.center),
-            FilledButton(
-              onPressed: onRetry,
-              style: FilledButton.styleFrom(minimumSize: const Size(160, 54)),
-              child: Text(context.l10n.tryAgain),
-            ),
-          ],
-        ),
-      );
+      return _FailedMessage(error: list.error!, onRetry: onRetry);
     }
-    if (list.isEmpty) {
-      return _Message(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          spacing: 16,
-          children: [
-            const _MessageIcon(Icons.inbox_outlined),
-            Text(
-              textAlign: TextAlign.center,
-              search.isNotEmpty
-                  ? context.l10n.noOrdersMatch(search)
-                  : filter == null
-                  ? context.l10n.noOrdersYet
-                  : context.l10n.noOrdersWithStatus(filter!.name),
-            ),
-          ],
-        ),
-      );
-    }
+    if (list.isEmpty) return _EmptyMessage(filter: filter, search: search);
+    return _OrdersList(list: list, onRetryMore: onRetryMore);
+  }
+}
 
+class _FailedMessage extends StatelessWidget {
+  const _FailedMessage({required this.error, required this.onRetry});
+
+  final ApiException error;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Message(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          const _MessageIcon(Icons.cloud_off),
+          Text(_describe(context, error), textAlign: TextAlign.center),
+          FilledButton(
+            onPressed: onRetry,
+            style: FilledButton.styleFrom(minimumSize: const Size(160, 54)),
+            child: Text(context.l10n.tryAgain),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyMessage extends StatelessWidget {
+  const _EmptyMessage({required this.filter, required this.search});
+
+  final OrderStatus? filter;
+  final String search;
+
+  @override
+  Widget build(BuildContext context) {
+    return _Message(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          const _MessageIcon(Icons.inbox_outlined),
+          Text(
+            textAlign: TextAlign.center,
+            search.isNotEmpty
+                ? context.l10n.noOrdersMatch(search)
+                : filter == null
+                ? context.l10n.noOrdersYet
+                : context.l10n.noOrdersWithStatus(filter!.name),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _OrdersList extends StatelessWidget {
+  const _OrdersList({required this.list, required this.onRetryMore});
+
+  final OrdersListState list;
+  final Future<void> Function() onRetryMore;
+
+  @override
+  Widget build(BuildContext context) {
     final orders = list.orders!;
     final now = DateTime.now();
     return ListView.builder(

@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
+import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/router/app_router.dart';
 import 'package:field_orders/core/widgets/action_bar.dart';
 import 'package:field_orders/core/widgets/section_label.dart';
+import 'package:field_orders/core/widgets/total_row.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
@@ -113,38 +115,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             onResolve: () => context.push(conflictPath(widget.localId)),
           ),
         ),
-        AsyncError() => Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            spacing: 16,
-            children: [
-              Text(context.l10n.orderLoadFailed),
-              FilledButton(
-                onPressed: () =>
-                    ref.invalidate(orderDetailProvider(widget.localId)),
-                child: Text(context.l10n.tryAgain),
-              ),
-            ],
-          ),
+        AsyncError() => _LoadFailure(
+          onRetry: () => ref.invalidate(orderDetailProvider(widget.localId)),
         ),
         _ => const Center(child: CircularProgressIndicator()),
       },
       bottomNavigationBar: nextStatus == null
           ? null
-          : ActionBar(
-              children: [
-                FilledButton(
-                  onPressed: () => _advance(nextStatus),
-                  child: Text(context.l10n.markAs(nextStatus.name)),
-                ),
-                Text(
-                  context.l10n.markAsConsequence(nextStatus.name),
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
+          : _StatusAction(
+              next: nextStatus,
+              onAdvance: () => _advance(nextStatus),
             ),
     );
   }
@@ -207,50 +187,10 @@ class _Content extends StatelessWidget {
         const SizedBox(height: 20),
         SectionLabel(context.l10n.items),
         const SizedBox(height: 10),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Column(
-              children: [
-                if (items.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    child: Text(
-                      refreshError == null
-                          ? context.l10n.itemsLoading
-                          : context.l10n.itemsNotSaved,
-                    ),
-                  ),
-                for (final item in items) ...[
-                  _ItemRow(item: item),
-                  const Divider(),
-                ],
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        context.l10n.total,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const Spacer(),
-                      Text(
-                        context.money(order.total),
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontSize: 24,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+        _ItemsCard(
+          items: items,
+          total: order.total,
+          loadFailed: refreshError != null,
         ),
         if (notes != null) ...[
           const SizedBox(height: 20),
@@ -259,6 +199,99 @@ class _Content extends StatelessWidget {
           Text(notes, style: theme.textTheme.bodyLarge),
         ],
       ],
+    );
+  }
+}
+
+class _LoadFailure extends StatelessWidget {
+  const _LoadFailure({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 16,
+        children: [
+          Text(context.l10n.orderLoadFailed),
+          FilledButton(onPressed: onRetry, child: Text(context.l10n.tryAgain)),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatusAction extends StatelessWidget {
+  const _StatusAction({required this.next, required this.onAdvance});
+
+  final OrderStatus next;
+  final VoidCallback onAdvance;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ActionBar(
+      children: [
+        FilledButton(
+          onPressed: onAdvance,
+          child: Text(context.l10n.markAs(next.name)),
+        ),
+        Text(
+          context.l10n.markAsConsequence(next.name),
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ItemsCard extends StatelessWidget {
+  const _ItemsCard({
+    required this.items,
+    required this.total,
+    required this.loadFailed,
+  });
+
+  final List<OrderItem> items;
+  final Money total;
+  final bool loadFailed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          children: [
+            if (items.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                child: Text(
+                  loadFailed
+                      ? context.l10n.itemsNotSaved
+                      : context.l10n.itemsLoading,
+                ),
+              ),
+            for (final item in items) ...[
+              _ItemRow(item: item),
+              const Divider(),
+            ],
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: TotalRow(
+                label: context.l10n.total,
+                amount: total,
+                fontSize: 24,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
