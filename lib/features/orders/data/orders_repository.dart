@@ -132,21 +132,18 @@ class OrdersRepository {
           ),
         );
     if (json['items'] case final List<Object?> items) {
-      await _db.orderItems.deleteWhere((i) => i.orderLocalId.equals(localId));
-      await _db.batch(
-        (batch) => batch.insertAll(_db.orderItems, [
-          for (final (index, item) in items.cast<Json>().indexed)
-            OrderItemsCompanion.insert(
-              orderLocalId: localId,
-              productUuid: item['product_uuid']! as String,
-              productName: item['product_name']! as String,
-              quantity: item['quantity']! as int,
-              unitPrice: Money.parse(item['unit_price']! as String),
-              total: Money.parse(item['total']! as String),
-              position: item['position'] as int? ?? index + 1,
-            ),
-        ]),
-      );
+      await _replaceItems(localId, [
+        for (final (index, item) in items.cast<Json>().indexed)
+          OrderItemsCompanion.insert(
+            orderLocalId: localId,
+            productUuid: item['product_uuid']! as String,
+            productName: item['product_name']! as String,
+            quantity: item['quantity']! as int,
+            unitPrice: Money.parse(item['unit_price']! as String),
+            total: Money.parse(item['total']! as String),
+            position: item['position'] as int? ?? index + 1,
+          ),
+      ]);
     }
   }
 
@@ -203,7 +200,7 @@ class OrdersRepository {
               updatedAt: now,
             ),
           );
-      await _replaceItems(localId, draft);
+      await _replaceDraftItems(localId, draft);
       await _db
           .into(_db.syncQueue)
           .insert(
@@ -223,9 +220,8 @@ class OrdersRepository {
         if (order == null || order.status != OrderStatus.draft) {
           throw StateError('Only a draft order can be edited');
         }
-        await (_db.update(
-          _db.orders,
-        )..where((o) => o.localId.equals(localId))).write(
+        await _updateOrder(
+          localId,
           OrdersCompanion(
             customerUuid: Value(draft.customerUuid),
             customerName: Value(draft.customerName),
@@ -235,7 +231,7 @@ class OrdersRepository {
             updatedAt: Value(_now()),
           ),
         );
-        await _replaceItems(localId, draft);
+        await _replaceDraftItems(localId, draft);
 
         // An edit before the first sync, or a second edit, only changes what
         // the queued request will send. A create that may already be on the
@@ -259,9 +255,8 @@ class OrdersRepository {
             queued?.operation == SyncOperation.create &&
             queued?.sendingSince != null;
         if (queued != null && !maybeSent) {
-          await (_db.update(
-            _db.syncQueue,
-          )..where((q) => q.id.equals(queued.id))).write(
+          await _updateQueued(
+            queued.id,
             SyncQueueCompanion(
               payload: Value(payload),
               // The edit may be the fix for a rejected request.
@@ -297,9 +292,8 @@ class OrdersRepository {
         if (order == null || !allowed) {
           throw StateError('Cannot move an order to ${next.name}');
         }
-        await (_db.update(
-          _db.orders,
-        )..where((o) => o.localId.equals(localId))).write(
+        await _updateOrder(
+          localId,
           OrdersCompanion(
             status: Value(next),
             syncStatus: const Value(SyncStatus.pending),
@@ -317,10 +311,16 @@ class OrdersRepository {
             );
       });
 
-  Future<void> _replaceItems(String localId, OrderDraft draft) async {
+  Future<void> _replaceItems(
+    String localId,
+    List<OrderItemsCompanion> items,
+  ) async {
     await _db.orderItems.deleteWhere((i) => i.orderLocalId.equals(localId));
-    await _db.batch(
-      (batch) => batch.insertAll(_db.orderItems, [
+    await _db.batch((batch) => batch.insertAll(_db.orderItems, items));
+  }
+
+  Future<void> _replaceDraftItems(String localId, OrderDraft draft) =>
+      _replaceItems(localId, [
         for (final (index, item) in draft.items.indexed)
           OrderItemsCompanion.insert(
             orderLocalId: localId,
@@ -331,13 +331,22 @@ class OrdersRepository {
             total: item.total,
             position: index + 1,
           ),
-      ]),
-    );
-  }
+      ]);
 
   Future<Order?> _order(String localId) => (_db.select(
     _db.orders,
   )..where((o) => o.localId.equals(localId))).getSingleOrNull();
+
+  Future<void> _updateOrder(String localId, OrdersCompanion values) =>
+      (_db.update(
+        _db.orders,
+      )..where((o) => o.localId.equals(localId))).write(values);
+
+  Future<void> _updateQueued(int id, SyncQueueCompanion values) =>
+      (_db.update(_db.syncQueue)..where((q) => q.id.equals(id))).write(values);
+
+  Future<void> _deleteQueued(int id) =>
+      (_db.delete(_db.syncQueue)..where((q) => q.id.equals(id))).go();
 
   /// Sends what is due, oldest first, until something fails for a reason that
   /// affects every order (offline, rate limit, server down, signed out). A
@@ -352,13 +361,11 @@ class OrdersRepository {
       } on ValidationException catch (error) {
         await _rejected(next, error.message);
       } on ConflictException {
-        await _markConflict(next);
-        await _keepServerCopy(next);
+        await _holdForUser(next);
       } on ForbiddenException {
         // Only an admin can invoice. The local change cannot be sent, so the
         // order needs the same way out as a conflict.
-        await _markConflict(next);
-        await _keepServerCopy(next);
+        await _holdForUser(next);
       } on NotFoundException {
         await _markConflict(next);
       } on ApiException catch (error) {
@@ -370,6 +377,11 @@ class OrdersRepository {
         return;
       }
     }
+  }
+
+  Future<void> _holdForUser(QueuedOperation operation) async {
+    await _markConflict(operation);
+    await _keepServerCopy(operation);
   }
 
   /// The oldest operation of each order that can go out. Later operations of
@@ -422,9 +434,8 @@ class OrdersRepository {
       RateLimitedException(:final retryAfter?) => retryAfter,
       _ => retryDelay(attempts),
     };
-    await (_db.update(
-      _db.syncQueue,
-    )..where((q) => q.id.equals(operation.id))).write(
+    await _updateQueued(
+      operation.id,
       SyncQueueCompanion(
         attempts: Value(attempts),
         nextAttemptAt: Value(_now().add(wait)),
@@ -435,9 +446,7 @@ class OrdersRepository {
   Future<void> _send(QueuedOperation operation) async {
     final order = await _order(operation.orderLocalId);
     if (order == null) {
-      await (_db.delete(
-        _db.syncQueue,
-      )..where((q) => q.id.equals(operation.id))).go();
+      await _deleteQueued(operation.id);
       return;
     }
     final body = jsonDecode(operation.payload) as Json;
@@ -455,24 +464,25 @@ class OrdersRepository {
     } else {
       // Set before the request and kept on a network failure: the server may
       // have received it, and resending a create could duplicate the order.
-      await (_db.update(_db.syncQueue)..where((q) => q.id.equals(operation.id)))
-          .write(SyncQueueCompanion(sendingSince: Value(_now())));
+      await _updateQueued(
+        operation.id,
+        SyncQueueCompanion(sendingSince: Value(_now())),
+      );
       try {
         response = await _request(operation.operation, order, body);
       } on RateLimitedException {
         // A 429 means the request was refused, so there is nothing to wonder
         // about.
-        await (_db.update(_db.syncQueue)
-              ..where((q) => q.id.equals(operation.id)))
-            .write(const SyncQueueCompanion(sendingSince: Value(null)));
+        await _updateQueued(
+          operation.id,
+          const SyncQueueCompanion(sendingSince: Value(null)),
+        );
         rethrow;
       }
     }
     await _db.transaction(() async {
       await _writeServer(response.object, localId: order.localId);
-      await (_db.delete(
-        _db.syncQueue,
-      )..where((q) => q.id.equals(operation.id))).go();
+      await _deleteQueued(operation.id);
       await _keepLocalChanges(order.localId);
     });
   }
@@ -491,7 +501,6 @@ class OrdersRepository {
       '$ordersPath/${order.serverUuid}/status',
       body: {...body, 'version': order.version},
     ),
-    SyncOperation.delete => throw UnsupportedError('delete is not queued yet'),
   };
 
   /// Looks for the order a previous, unanswered create may have made. The list
@@ -553,9 +562,8 @@ class OrdersRepository {
         .where((q) => q.operation == SyncOperation.status)
         .map((q) => (jsonDecode(q.payload) as Json)['status']! as String)
         .lastOrNull;
-    await (_db.update(
-      _db.orders,
-    )..where((o) => o.localId.equals(localId))).write(
+    await _updateOrder(
+      localId,
       OrdersCompanion(
         syncStatus: const Value(SyncStatus.pending),
         status: lastStatus == null
@@ -566,9 +574,8 @@ class OrdersRepository {
   }
 
   Future<void> _rejected(QueuedOperation operation, String message) =>
-      (_db.update(
-        _db.syncQueue,
-      )..where((q) => q.id.equals(operation.id))).write(
+      _updateQueued(
+        operation.id,
         SyncQueueCompanion(
           lastError: Value(message),
           sendingSince: const Value(null),
@@ -589,10 +596,10 @@ class OrdersRepository {
     }
   }
 
-  Future<void> _storeServerCopy(String localId, Json server) =>
-      (_db.update(_db.orders)..where((o) => o.localId.equals(localId))).write(
-        OrdersCompanion(serverSnapshot: Value(jsonEncode(server))),
-      );
+  Future<void> _storeServerCopy(String localId, Json server) => _updateOrder(
+    localId,
+    OrdersCompanion(serverSnapshot: Value(jsonEncode(server))),
+  );
 
   /// Brings the server's order up to date for the conflict screen. Offline, the
   /// copy kept when the conflict happened is used instead.
@@ -604,8 +611,10 @@ class OrdersRepository {
       server = (await _api.get('$ordersPath/${order.serverUuid}')).object;
       await _storeServerCopy(localId, server);
     } on NotFoundException {
-      await (_db.update(_db.orders)..where((o) => o.localId.equals(localId)))
-          .write(const OrdersCompanion(serverSnapshot: Value(null)));
+      await _updateOrder(
+        localId,
+        const OrdersCompanion(serverSnapshot: Value(null)),
+      );
       return const OrderConflict(server: null, canKeepMine: false);
     } on NetworkException {
       final kept = order.serverSnapshot;
@@ -654,9 +663,8 @@ class OrdersRepository {
     if (!await _acceptsLocalChange(order, server)) {
       throw StateError('The server no longer accepts this change');
     }
-    await (_db.update(
-      _db.orders,
-    )..where((o) => o.localId.equals(localId))).write(
+    await _updateOrder(
+      localId,
       OrdersCompanion(
         version: Value(server['version']! as int),
         syncStatus: const Value(SyncStatus.pending),
@@ -706,10 +714,10 @@ class OrdersRepository {
     return order;
   }
 
-  Future<void> _markConflict(QueuedOperation operation) =>
-      (_db.update(_db.orders)
-            ..where((o) => o.localId.equals(operation.orderLocalId)))
-          .write(const OrdersCompanion(syncStatus: Value(SyncStatus.conflict)));
+  Future<void> _markConflict(QueuedOperation operation) => _updateOrder(
+    operation.orderLocalId,
+    const OrdersCompanion(syncStatus: Value(SyncStatus.conflict)),
+  );
 }
 
 extension on List<QueuedOperation> {
