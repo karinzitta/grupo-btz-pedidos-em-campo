@@ -50,6 +50,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginOffline => 'No connection. Signing in needs the internet.';
 
   @override
+  String loginPendingChanges(String email) {
+    return '$email still has changes on this device waiting to be sent. Sign in as that user to send them first.';
+  }
+
+  @override
   String get tooManyAttempts => 'Too many attempts. Try again in a moment.';
 
   @override

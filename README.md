@@ -25,6 +25,25 @@ More: [conflict notice](docs/screenshots/conflict-notice.png),
 [user menu](docs/screenshots/user-menu.png),
 [English list](docs/screenshots/orders-en.png).
 
+## Requirements
+
+Where each requirement of the challenge lives in the code and in the tests.
+
+| | Requirement | Code | Tests |
+|---|---|---|---|
+| R1 | Login, token and API key in secure storage | [credential_store.dart](lib/core/storage/credential_store.dart), [auth_repository.dart](lib/features/auth/data/auth_repository.dart) | [auth_repository_test.dart](test/features/auth/auth_repository_test.dart) |
+| R2 | Expired token goes back to the login, nothing local is lost | [api_client.dart](lib/core/network/api_client.dart), [auth_notifier.dart](lib/features/auth/presentation/auth_notifier.dart) | [auth_notifier_test.dart](test/features/auth/auth_notifier_test.dart), [api_client_test.dart](test/core/network/api_client_test.dart) |
+| R3 | Paginated list with loading, error and empty states | [orders_list_notifier.dart](lib/features/orders/presentation/orders_list_notifier.dart), [orders_screen.dart](lib/features/orders/presentation/orders_screen.dart) | [orders_list_notifier_test.dart](test/features/orders/orders_list_notifier_test.dart), [orders_screen_test.dart](test/features/orders/orders_screen_test.dart) |
+| R4 | Create, edit and change the status of an order | [order_form_screen.dart](lib/features/orders/presentation/order_form_screen.dart), [order_detail_screen.dart](lib/features/orders/presentation/order_detail_screen.dart) | [order_form_screen_test.dart](test/features/orders/order_form_screen_test.dart), [order_detail_screen_test.dart](test/features/orders/order_detail_screen_test.dart) |
+| R5 | Works offline, the list comes from SQLite | [orders_repository.dart](lib/features/orders/data/orders_repository.dart), [database/](lib/core/database) | [orders_repository_test.dart](test/features/orders/orders_repository_test.dart) |
+| R6 | Sync queue drained when the connection returns | [sync_engine.dart](lib/core/sync/sync_engine.dart), [sync_engine_provider.dart](lib/features/orders/data/sync_engine_provider.dart) | [sync_engine_test.dart](test/core/sync/sync_engine_test.dart), [sync_engine_provider_test.dart](test/features/orders/sync_engine_provider_test.dart) |
+| R7 | Synced, pending or conflict on each order | [sync_status_badge.dart](lib/features/orders/presentation/sync_status_badge.dart) | [orders_screen_test.dart](test/features/orders/orders_screen_test.dart) |
+| R8 | 409: keep mine or use the server version | [conflict_screen.dart](lib/features/orders/presentation/conflict_screen.dart), [order_conflict.dart](lib/features/orders/domain/order_conflict.dart) | [conflict_screen_test.dart](test/features/orders/conflict_screen_test.dart) |
+| R9 | Riverpod for state and dependency injection | `Notifier` classes and providers with `riverpod_generator`, overridden in the tests | |
+| R10 | Two migration versions | [app_database.dart](lib/core/database/app_database.dart), [drift_schemas/](drift_schemas) | [migration_test.dart](test/core/database/migration_test.dart) |
+| R11 | Unit tests for a Notifier and a Repository | | [orders_list_notifier_test.dart](test/features/orders/orders_list_notifier_test.dart), [auth_notifier_test.dart](test/features/auth/auth_notifier_test.dart), [orders_repository_test.dart](test/features/orders/orders_repository_test.dart), [catalog_repository_test.dart](test/features/catalog/catalog_repository_test.dart) |
+| R12 | README with how to run, architecture and trade-offs | This file and [docs/decisions.md](docs/decisions.md) | |
+
 ## Running
 
 Requires the Flutter SDK. The API key is read at build time from `env.json`,
@@ -43,6 +62,13 @@ work the same way:
 ```sh
 flutter build apk --release --dart-define-from-file=env.json
 ```
+
+The challenge key expires 5 days after it is issued. When the server rejects
+it, the app opens the API key screen with that explanation, and the seed script
+stops with a message about the key. Generate a new key with
+`POST /api/v1/candidate/key`, paste it into the app's API key screen and, for
+the seed script, put it in `env.json` too. The demo above shows the whole flow,
+so the behaviour can be checked without a valid key.
 
 ### Test data
 
@@ -177,6 +203,11 @@ Longer notes with the alternatives are in [docs/decisions.md](docs/decisions.md)
   enforces; the app explains it instead of failing at sync time.
 - **Orders cannot be deleted.** R4 asks for create, edit and status change, so
   deleting is left out. The queue already has a place for it.
+- **One user per device at a time.** Signing out keeps the local data, so a
+  different user cannot sign in while the previous one still has orders to
+  send or in conflict; the login says whose they are. When nothing is waiting,
+  the previous user's orders are removed, since the API lists only a seller's
+  own orders and they would otherwise stay on screen.
 - **Status never relies on color alone.** The order status and the sync status
   each carry a word, and the sync status an icon too.
 
@@ -190,16 +221,11 @@ Longer notes with the alternatives are in [docs/decisions.md](docs/decisions.md)
   one (with 10 minutes of clock tolerance), and links it instead of posting
   again. Two identical orders made at nearly the
   same time by the same seller would still be mistaken for each other.
-- **Switching user on the same device.** Signing out keeps the local database
-  and the queue, so that nothing pending is lost. Signing in as someone else
-  would show those orders and send what is queued with the new session.
 - **Sync stops while the app is closed.** It runs in the foreground only, with
   no background task.
 
 ## With more time
 
-- Block signing in as a different user while there are pending operations, or
-  keep one database per user.
 - Background sync with WorkManager and BGTaskScheduler.
 - Delete orders offline, through the queue.
 - A screen that shows the queue and the last error of each operation.

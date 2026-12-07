@@ -13,6 +13,14 @@
   "enterPassword": "Informe sua senha",
   "loginWrongCredentials": "E-mail ou senha incorretos.",
   "loginOffline": "Sem conexão. Para entrar é preciso estar online.",
+  "loginPendingChanges": "Há pedidos de {email} com alterações para enviar. Entre com esse usuário para enviá-los antes.",
+  "@loginPendingChanges": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "tooManyAttempts": "Muitas tentativas. Tente de novo em instantes.",
   "tooManyAttemptsWait": "Muitas tentativas. Tente de novo em {seconds}s.",
   "apiKey": "API key",

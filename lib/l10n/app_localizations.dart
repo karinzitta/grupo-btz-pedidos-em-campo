@@ -176,6 +176,12 @@ abstract class AppLocalizations {
   /// **'No connection. Signing in needs the internet.'**
   String get loginOffline;
 
+  /// No description provided for @loginPendingChanges.
+  ///
+  /// In en, this message translates to:
+  /// **'{email} still has changes on this device waiting to be sent. Sign in as that user to send them first.'**
+  String loginPendingChanges(String email);
+
   /// No description provided for @tooManyAttempts.
   ///
   /// In en, this message translates to:

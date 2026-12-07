@@ -13,6 +13,14 @@
   "enterPassword": "Enter your password",
   "loginWrongCredentials": "Wrong email or password.",
   "loginOffline": "No connection. Signing in needs the internet.",
+  "loginPendingChanges": "{email} still has changes on this device waiting to be sent. Sign in as that user to send them first.",
+  "@loginPendingChanges": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "tooManyAttempts": "Too many attempts. Try again in a moment.",
   "tooManyAttemptsWait": "Too many attempts. Try again in {seconds}s.",
   "@tooManyAttemptsWait": {

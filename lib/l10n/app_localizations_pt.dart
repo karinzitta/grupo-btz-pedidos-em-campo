@@ -51,6 +51,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get loginOffline => 'Sem conexão. Para entrar é preciso estar online.';
 
   @override
+  String loginPendingChanges(String email) {
+    return 'Há pedidos de $email com alterações para enviar. Entre com esse usuário para enviá-los antes.';
+  }
+
+  @override
   String get tooManyAttempts =>
       'Muitas tentativas. Tente de novo em instantes.';
 

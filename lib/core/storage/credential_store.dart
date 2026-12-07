@@ -14,6 +14,7 @@ class CredentialStore {
   static const _apiKey = 'api_key';
   static const _token = 'token';
   static const _user = 'user';
+  static const _lastUser = 'last_user';
 
   final FlutterSecureStorage _storage;
 
@@ -31,11 +32,23 @@ class CredentialStore {
     return AppUser.fromJson(jsonDecode(raw) as Json);
   }
 
+  /// Outlives the session: it says whose orders the local database holds.
+  Future<AppUser?> readLastUser() async {
+    final raw = await _storage.read(key: _lastUser);
+    if (raw == null) return null;
+    return AppUser.fromJson(jsonDecode(raw) as Json);
+  }
+
   Future<void> writeSession({required String token, required AppUser user}) =>
       Future.wait([_storage.write(key: _token, value: token), writeUser(user)]);
 
-  Future<void> writeUser(AppUser user) =>
-      _storage.write(key: _user, value: jsonEncode(user.toJson()));
+  Future<void> writeUser(AppUser user) {
+    final raw = jsonEncode(user.toJson());
+    return Future.wait([
+      _storage.write(key: _user, value: raw),
+      _storage.write(key: _lastUser, value: raw),
+    ]);
+  }
 
   /// Signing out drops the token and the user, never the API key.
   Future<void> clearSession() =>

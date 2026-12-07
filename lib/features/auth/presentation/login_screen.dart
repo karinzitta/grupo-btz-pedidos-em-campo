@@ -1,6 +1,7 @@
 import 'package:field_orders/core/config/app_info.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/router/app_router.dart';
+import 'package:field_orders/features/auth/domain/pending_changes_exception.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/l10n/l10n.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,13 +40,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .read(authProvider.notifier)
           .login(_email.text.trim(), _password.text);
     } on ApiException catch (error) {
-      if (mounted) {
-        setState(() {
-          _submitting = false;
-          _error = _describe(error);
-        });
-      }
+      if (mounted) _showError(_describe(error));
+    } on PendingChangesException catch (error) {
+      if (mounted) _showError(context.l10n.loginPendingChanges(error.email));
     }
+  }
+
+  void _showError(String message) {
+    setState(() {
+      _submitting = false;
+      _error = message;
+    });
   }
 
   String _describe(ApiException error) => switch (error) {
