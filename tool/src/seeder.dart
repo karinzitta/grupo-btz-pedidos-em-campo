@@ -3,15 +3,11 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 
+import 'env.dart';
 import 'seed_data.dart';
 
-final class SeedFailure implements Exception {
-  const SeedFailure(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
+final class SeedFailure extends ToolFailure {
+  const SeedFailure(super.message);
 }
 
 /// Creates the demo users, customers and products the app needs. Nothing is

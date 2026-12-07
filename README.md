@@ -4,7 +4,8 @@ Offline-first Flutter app for field sales reps to view, create and edit orders
 without a connection, syncing automatically when the network comes back.
 
 The interface is in Portuguese by default and has an English version. The
-language is switched from the user menu and is remembered on the device.
+language is switched from the user menu and is remembered on the device. It
+follows the system light or dark mode.
 
 <p>
   <img src="docs/demo.gif" width="30%" alt="Demo: create an order offline, reconnect, resolve a conflict">
@@ -23,7 +24,8 @@ one on the server, reconnects and resolves the conflict.
 
 More: [conflict notice](docs/screenshots/conflict-notice.png),
 [user menu](docs/screenshots/user-menu.png),
-[English list](docs/screenshots/orders-en.png).
+[English list](docs/screenshots/orders-en.png),
+[dark theme](docs/screenshots/orders-dark.png).
 
 ## Requirements
 
@@ -85,6 +87,25 @@ both with the password `FieldOrders1`, plus 6 customers and 8 products (one
 inactive). It lists what already exists first, so running it again creates
 nothing. It never retries: the first unexpected response stops the run.
 
+### Screenshots and demo
+
+The images and the clip above come from a script that drives the app on a
+connected Android phone, so they can be regenerated after any visual change:
+
+```sh
+dart run tool/capture.dart
+```
+
+It builds and installs the release APK, wipes the app data, creates a few
+orders on the server, and then walks through the screens by reading the
+accessibility tree: it logs in, switches language and theme, creates an order
+in airplane mode, edits another, changes that one on the server, reconnects and
+resolves the conflict. The orders it created are deleted at the end. It needs
+`adb`, `ffmpeg` and the Flutter SDK on the PATH, a valid `env.json` and USB
+debugging on. Turn on Do Not Disturb first, so no notification lands on a
+capture. `dart run tool/capture.dart --help` lists the options, and
+`dart run tool/capture.dart dump` prints what the script sees on the screen.
+
 ### Tests
 
 ```sh
@@ -93,8 +114,11 @@ flutter test
 ```
 
 The suite covers the repositories against an in-memory database and a mocked
-API, the sync engine, the notifiers, the v1 to v2 migration, the seed script
-and the screens that carry logic (list, form, detail, conflict, user menu).
+API, the sync engine, the notifiers, the v1 to v2 migration, the seed script,
+the reader of the screen the capture script relies on and the screens that carry logic (list and its search, form, detail, conflict,
+user menu), plus the contrast of the colors in both themes.
+The same two commands run on every push to `master` and on every pull request,
+in [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 ## How it works
 
@@ -203,6 +227,11 @@ Longer notes with the alternatives are in [docs/decisions.md](docs/decisions.md)
   enforces; the app explains it instead of failing at sync time.
 - **Orders cannot be deleted.** R4 asks for create, edit and status change, so
   deleting is left out. The queue already has a place for it.
+- **Search runs on the device.** The box above the list filters the orders
+  already saved locally by customer name, so it works offline and costs no
+  request. An order that was never fetched cannot be found; the empty result
+  says "on this device" for that reason. SQLite folds the case of ASCII letters
+  only, so `ç` and `Ç` are different characters.
 - **One user per device at a time.** Signing out keeps the local data, so a
   different user cannot sign in while the previous one still has orders to
   send or in conflict; the login says whose they are. When nothing is waiting,
@@ -229,5 +258,4 @@ Longer notes with the alternatives are in [docs/decisions.md](docs/decisions.md)
 - Background sync with WorkManager and BGTaskScheduler.
 - Delete orders offline, through the queue.
 - A screen that shows the queue and the last error of each operation.
-- A GitHub Actions workflow with `flutter analyze` and `flutter test`.
 - Integration tests on a device for the offline flow end to end.
