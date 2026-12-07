@@ -648,6 +648,36 @@ void main() {
     });
   });
 
+  test('local writes are stamped with the repository clock', () async {
+    var clock = DateTime.utc(2026, 12, 4, 12);
+    final timed = OrdersRepository(api: api, db: db, now: () => clock);
+    const draft = OrderDraft(
+      customerUuid: 'customer-1',
+      customerName: 'Mercado Bom Preço Ltda',
+      items: [
+        DraftItem(
+          productUuid: 'product-1',
+          productName: 'Coffee',
+          unitPrice: Money.fromCents(1890),
+          quantity: 2,
+        ),
+      ],
+    );
+    Future<Order> order() async => (await db.select(db.orders).get()).single;
+
+    final localId = await timed.createOrder(draft);
+    expect((await order()).createdAt.toUtc(), clock);
+    expect((await order()).updatedAt.toUtc(), clock);
+
+    clock = DateTime.utc(2026, 12, 4, 13);
+    await timed.updateOrder(localId, draft);
+    expect((await order()).updatedAt.toUtc(), clock);
+
+    clock = DateTime.utc(2026, 12, 4, 14);
+    await timed.changeStatus(localId, OrderStatus.sent);
+    expect((await order()).updatedAt.toUtc(), clock);
+  });
+
   group('retrying', () {
     late DateTime clock;
     late OrdersRepository timed;
@@ -1135,7 +1165,7 @@ void main() {
       ..._serverOrder(
         uuid,
         total: '37.80',
-        createdAt: (createdAt ?? DateTime.now()).toIso8601String(),
+        createdAt: (createdAt ?? clock).toIso8601String(),
       ),
       'notes': notes,
       'items': [
@@ -1244,10 +1274,7 @@ void main() {
     test('is sent when the match is older than the local order', () async {
       await unanswered();
       serverHas([
-        onServer(
-          's1',
-          createdAt: DateTime.now().subtract(const Duration(days: 1)),
-        ),
+        onServer('s1', createdAt: clock.subtract(const Duration(days: 1))),
       ]);
       postWorks();
 

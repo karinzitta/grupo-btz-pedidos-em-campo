@@ -404,6 +404,18 @@ abstract class AppLocalizations {
   /// **'Order not found.'**
   String get orderNotFound;
 
+  /// No description provided for @orderLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load this order.'**
+  String get orderLoadFailed;
+
+  /// No description provided for @saveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the order. Try again.'**
+  String get saveFailed;
+
   /// No description provided for @createdAt.
   ///
   /// In en, this message translates to:

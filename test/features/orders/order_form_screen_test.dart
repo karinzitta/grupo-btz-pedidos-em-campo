@@ -103,6 +103,39 @@ void main() {
     verifyNever(() => repository.createOrder(any()));
   });
 
+  testWidgets('a failed save says so and lets the user try again', (
+    tester,
+  ) async {
+    when(() => repository.createOrder(any())).thenThrow(StateError('disk'));
+    await openForm(tester, customers: [customer], products: [coffee]);
+
+    await tester.tap(find.text('Customer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mercado Bom Preço Ltda').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Product'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Coffee').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not save the order. Try again.'), findsOneWidget);
+    verifyNever(() => engine.sync());
+    expect(
+      tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')),
+      isA<FilledButton>().having((b) => b.onPressed, 'onPressed', isNotNull),
+    );
+
+    when(() => repository.createOrder(any())).thenAnswer((_) async => 'new');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    verify(() => engine.sync()).called(1);
+    expect(find.text('open'), findsOneWidget);
+  });
+
   testWidgets('saves the order with an estimated total and tries to sync', (
     tester,
   ) async {

@@ -186,7 +186,7 @@ class OrdersRepository {
   /// cannot leave one without the other.
   Future<String> createOrder(OrderDraft draft) async {
     final localId = const Uuid().v4();
-    final now = DateTime.now();
+    final now = _now();
     await _db.transaction(() async {
       await _db
           .into(_db.orders)
@@ -232,7 +232,7 @@ class OrdersRepository {
             notes: Value(draft.notes),
             total: Value(draft.total),
             syncStatus: const Value(SyncStatus.pending),
-            updatedAt: Value(DateTime.now()),
+            updatedAt: Value(_now()),
           ),
         );
         await _replaceItems(localId, draft);
@@ -303,7 +303,7 @@ class OrdersRepository {
           OrdersCompanion(
             status: Value(next),
             syncStatus: const Value(SyncStatus.pending),
-            updatedAt: Value(DateTime.now()),
+            updatedAt: Value(_now()),
           ),
         );
         await _db

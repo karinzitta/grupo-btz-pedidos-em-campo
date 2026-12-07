@@ -65,6 +65,8 @@
   "order": "Pedido",
   "edit": "Editar",
   "orderNotFound": "Pedido não encontrado.",
+  "orderLoadFailed": "Não foi possível carregar este pedido.",
+  "saveFailed": "Não foi possível salvar o pedido. Tente de novo.",
   "createdAt": "Criado em {date}",
   "items": "Itens",
   "total": "Total",

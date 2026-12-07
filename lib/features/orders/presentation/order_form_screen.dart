@@ -98,6 +98,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
   late final Map<String, _ProductOption> _options;
   String? _customerUuid;
   var _saving = false;
+  var _saveFailed = false;
 
   @override
   void initState() {
@@ -160,13 +161,26 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
       ],
     );
 
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _saveFailed = false;
+    });
     final repository = ref.read(ordersRepositoryProvider);
     final localId = widget.initial?.order.localId;
-    if (localId == null) {
-      await repository.createOrder(draft);
-    } else {
-      await repository.updateOrder(localId, draft);
+    try {
+      if (localId == null) {
+        await repository.createOrder(draft);
+      } else {
+        await repository.updateOrder(localId, draft);
+      }
+    } on Object {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _saveFailed = true;
+        });
+      }
+      return;
     }
     // The order is already safe on the device; this only tries to send it.
     unawaited(ref.read(syncEngineProvider).sync());
@@ -269,6 +283,14 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
+              if (_saveFailed)
+                Text(
+                  context.l10n.saveFailed,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.error,
+                  ),
+                ),
               FilledButton(
                 onPressed: _saving ? null : _save,
                 child: Text(context.l10n.save),

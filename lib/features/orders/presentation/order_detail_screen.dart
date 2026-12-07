@@ -113,7 +113,20 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
             onResolve: () => context.push(conflictPath(widget.localId)),
           ),
         ),
-        AsyncError(:final error) => Center(child: Text('$error')),
+        AsyncError() => Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 16,
+            children: [
+              Text(context.l10n.orderLoadFailed),
+              FilledButton(
+                onPressed: () =>
+                    ref.invalidate(orderDetailProvider(widget.localId)),
+                child: Text(context.l10n.tryAgain),
+              ),
+            ],
+          ),
+        ),
         _ => const Center(child: CircularProgressIndicator()),
       },
       bottomNavigationBar: nextStatus == null

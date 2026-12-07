@@ -197,6 +197,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderNotFound => 'Order not found.';
 
   @override
+  String get orderLoadFailed => 'Could not load this order.';
+
+  @override
+  String get saveFailed => 'Could not save the order. Try again.';
+
+  @override
   String createdAt(String date) {
     return 'Created $date';
   }

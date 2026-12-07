@@ -96,6 +96,32 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a failure to load the order offers to try again', (
+    tester,
+  ) async {
+    when(() => repository.watchOrder('order-1'))
+        .thenAnswer((_) => Stream.error(StateError('disk')));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ordersRepositoryProvider.overrideWithValue(repository),
+          syncEngineProvider.overrideWithValue(engine),
+          authProvider.overrideWith(() => _SignedInAs(UserRole.seller)),
+        ],
+        child: localizedApp(home: const OrderDetailScreen(localId: 'order-1')),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Could not load this order.'), findsOneWidget);
+    expect(find.textContaining('disk'), findsNothing);
+
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+
+    verify(() => repository.watchOrder('order-1')).called(2);
+  });
+
   testWidgets('a draft can be marked as sent after confirming', (tester) async {
     await show(tester, _detail(OrderStatus.draft));
 

@@ -93,6 +93,8 @@
   "order": "Order",
   "edit": "Edit",
   "orderNotFound": "Order not found.",
+  "orderLoadFailed": "Could not load this order.",
+  "saveFailed": "Could not save the order. Try again.",
   "createdAt": "Created {date}",
   "@createdAt": {
     "placeholders": {

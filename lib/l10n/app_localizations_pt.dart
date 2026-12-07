@@ -199,6 +199,12 @@ class AppLocalizationsPt extends AppLocalizations {
   String get orderNotFound => 'Pedido não encontrado.';
 
   @override
+  String get orderLoadFailed => 'Não foi possível carregar este pedido.';
+
+  @override
+  String get saveFailed => 'Não foi possível salvar o pedido. Tente de novo.';
+
+  @override
   String createdAt(String date) {
     return 'Criado em $date';
   }
