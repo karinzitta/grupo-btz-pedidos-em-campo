@@ -7,6 +7,13 @@ The interface is in Portuguese by default and has an English version. The
 language is switched from the user menu and is remembered on the device.
 
 <p>
+  <img src="docs/demo.gif" width="30%" alt="Demo: create an order offline, reconnect, resolve a conflict">
+</p>
+
+The clip is sped up 4x. It creates an order offline, edits another, changes that
+one on the server, reconnects and resolves the conflict.
+
+<p>
   <img src="docs/screenshots/orders.png" width="19%" alt="Order list">
   <img src="docs/screenshots/order-detail.png" width="19%" alt="Order detail">
   <img src="docs/screenshots/new-order.png" width="19%" alt="New order form">
