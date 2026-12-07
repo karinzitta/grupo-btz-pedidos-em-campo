@@ -84,81 +84,6 @@ final class OrderDetailFamily extends $Family
   String toString() => r'orderDetailProvider';
 }
 
-@ProviderFor(orderConflict)
-final orderConflictProvider = OrderConflictFamily._();
-
-final class OrderConflictProvider
-    extends
-        $FunctionalProvider<
-          AsyncValue<OrderConflict>,
-          OrderConflict,
-          FutureOr<OrderConflict>
-        >
-    with $FutureModifier<OrderConflict>, $FutureProvider<OrderConflict> {
-  OrderConflictProvider._({
-    required OrderConflictFamily super.from,
-    required String super.argument,
-  }) : super(
-         retry: null,
-         name: r'orderConflictProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$orderConflictHash();
-
-  @override
-  String toString() {
-    return r'orderConflictProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $FutureProviderElement<OrderConflict> $createElement(
-    $ProviderPointer pointer,
-  ) => $FutureProviderElement(pointer);
-
-  @override
-  FutureOr<OrderConflict> create(Ref ref) {
-    final argument = this.argument as String;
-    return orderConflict(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is OrderConflictProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$orderConflictHash() => r'0f1768ea7a28ed1171bb0c38d00b8ac45de3d12d';
-
-final class OrderConflictFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<OrderConflict>, String> {
-  OrderConflictFamily._()
-    : super(
-        retry: null,
-        name: r'orderConflictProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  OrderConflictProvider call(String localId) =>
-      OrderConflictProvider._(argument: localId, from: this);
-
-  @override
-  String toString() => r'orderConflictProvider';
-}
-
 @ProviderFor(pendingOrders)
 final pendingOrdersProvider = PendingOrdersProvider._();
 
@@ -236,4 +161,4 @@ final class OrdersRepositoryProvider
   }
 }
 
-String _$ordersRepositoryHash() => r'27671d377c21df97b2cf55b73b6a45c07cb06010';
+String _$ordersRepositoryHash() => r'fcfe18d8a1159f65a8825f4885527168c40587bd';

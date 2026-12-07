@@ -6,7 +6,10 @@ import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_client.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/network/api_response.dart';
+import 'package:field_orders/features/orders/data/conflict_resolver.dart';
+import 'package:field_orders/features/orders/data/order_sync_queue.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/orders_store.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -50,11 +53,16 @@ void main() {
   late AppDatabase db;
   late _MockApiClient api;
   late OrdersRepository repository;
+  late OrderSyncQueue syncQueue;
+  late ConflictResolver resolver;
 
   setUp(() {
     db = AppDatabase(NativeDatabase.memory());
     api = _MockApiClient();
-    repository = OrdersRepository(api: api, db: db);
+    final store = OrdersStore(db);
+    repository = OrdersRepository(api: api, db: db, store: store);
+    syncQueue = OrderSyncQueue(api: api, db: db, store: store);
+    resolver = ConflictResolver(api: api, db: db, store: store);
   });
   tearDown(() => db.close());
 
@@ -340,7 +348,7 @@ void main() {
         (_) async => ApiResponse(statusCode: 201, data: serverDetail('s1')),
       );
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       final order = (await db.select(db.orders).get()).single;
       expect(order.localId, localId);
@@ -376,7 +384,7 @@ void main() {
             ApiResponse(statusCode: 200, data: serverDetail('s1', version: 5)),
       );
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       final body =
           verify(() => api.put('/orders/s1', body: captureAny(named: 'body')))
@@ -393,7 +401,7 @@ void main() {
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const NetworkException('offline'));
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       expect(await queue(), hasLength(1));
       final order = (await db.select(db.orders).get()).single;
@@ -420,7 +428,7 @@ void main() {
           (_) async => ApiResponse(statusCode: 201, data: serverDetail('s2')),
         );
 
-        await repository.syncPending();
+        await syncQueue.syncPending();
 
         final orders = {
           for (final o in await db.select(db.orders).get()) o.localId: o,
@@ -436,7 +444,7 @@ void main() {
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const ValidationException('Invalid item', {}));
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       final queued = (await queue()).single;
       expect(queued.lastError, 'Invalid item');
@@ -531,7 +539,7 @@ void main() {
         ),
       );
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       verify(
         () => api.patch(
@@ -575,7 +583,7 @@ void main() {
         ),
       );
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       final order = (await db.select(db.orders).get()).single;
       expect(order.status, OrderStatus.sent);
@@ -616,7 +624,7 @@ void main() {
         when(() => api.patch(any(), body: any(named: 'body')))
             .thenThrow(const NetworkException('offline'));
 
-        await repository.syncPending();
+        await syncQueue.syncPending();
 
         // The create response says draft; the queued change says sent.
         final order = (await db.select(db.orders).get()).single;
@@ -641,7 +649,7 @@ void main() {
       when(() => api.get(any(), query: any(named: 'query')))
           .thenThrow(const NetworkException('offline'));
 
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
       final order = (await db.select(db.orders).get()).single;
       expect(order.syncStatus, SyncStatus.conflict);
@@ -650,7 +658,12 @@ void main() {
 
   test('local writes are stamped with the repository clock', () async {
     var clock = DateTime.utc(2026, 12, 4, 12);
-    final timed = OrdersRepository(api: api, db: db, now: () => clock);
+    final timed = OrdersRepository(
+      api: api,
+      db: db,
+      store: OrdersStore(db),
+      now: () => clock,
+    );
     const draft = OrderDraft(
       customerUuid: 'customer-1',
       customerName: 'Mercado Bom Preço Ltda',
@@ -681,6 +694,7 @@ void main() {
   group('retrying', () {
     late DateTime clock;
     late OrdersRepository timed;
+    late OrderSyncQueue timedQueue;
 
     const draft = OrderDraft(
       customerUuid: 'customer-1',
@@ -703,7 +717,19 @@ void main() {
 
     setUp(() {
       clock = DateTime.utc(2026, 12, 4, 12);
-      timed = OrdersRepository(api: api, db: db, now: () => clock);
+      final store = OrdersStore(db);
+      timed = OrdersRepository(
+        api: api,
+        db: db,
+        store: store,
+        now: () => clock,
+      );
+      timedQueue = OrderSyncQueue(
+        api: api,
+        db: db,
+        store: store,
+        now: () => clock,
+      );
     });
 
     test('a network failure waits 2 s, then 4 s', () async {
@@ -713,7 +739,7 @@ void main() {
       when(() => api.get(any(), query: any(named: 'query')))
           .thenThrow(const NetworkException('offline'));
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
       var queued = await onlyOperation();
       expect(queued.attempts, 1);
       expect(
@@ -722,7 +748,7 @@ void main() {
       );
 
       clock = clock.add(const Duration(seconds: 2));
-      await timed.syncPending();
+      await timedQueue.syncPending();
       queued = await onlyOperation();
       expect(queued.attempts, 2);
       expect(
@@ -735,15 +761,15 @@ void main() {
       await timed.createOrder(draft);
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const ServerException('down', statusCode: 503));
-      await timed.syncPending();
+      await timedQueue.syncPending();
       clearInteractions(api);
 
       clock = clock.add(const Duration(seconds: 1));
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.post(any(), body: any(named: 'body')));
       expect(
-        (await timed.nextRetryAt())?.toUtc(),
+        (await timedQueue.nextRetryAt())?.toUtc(),
         DateTime.utc(2026, 12, 4, 12, 0, 2),
       );
     });
@@ -752,13 +778,13 @@ void main() {
       await timed.createOrder(draft);
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const NetworkException('offline'));
-      await timed.syncPending();
+      await timedQueue.syncPending();
       serve(_page([]));
       when(() => api.post(any(), body: any(named: 'body')))
           .thenAnswer((_) async => created('s1'));
 
       clock = clock.add(const Duration(seconds: 2));
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       expect(await db.select(db.syncQueue).get(), isEmpty);
       expect((await db.select(db.orders).get()).single.serverUuid, 's1');
@@ -773,7 +799,7 @@ void main() {
         ),
       );
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       final queued = await onlyOperation();
       expect(
@@ -792,10 +818,10 @@ void main() {
             if (++calls == 1) throw const NetworkException('offline');
             return created('s2');
           });
-      await timed.syncPending();
+      await timedQueue.syncPending();
       final other = await timed.createOrder(draft);
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       final orders = {
         for (final o in await db.select(db.orders).get()) o.localId: o,
@@ -816,10 +842,10 @@ void main() {
         await timed.changeStatus('local-1', OrderStatus.sent);
         when(() => api.put(any(), body: any(named: 'body')))
             .thenThrow(const NetworkException('offline'));
-        await timed.syncPending();
+        await timedQueue.syncPending();
 
         clock = clock.add(const Duration(seconds: 1));
-        await timed.syncPending();
+        await timedQueue.syncPending();
 
         verifyNever(() => api.patch(any(), body: any(named: 'body')));
         expect(await db.select(db.syncQueue).get(), hasLength(2));
@@ -837,26 +863,26 @@ void main() {
           .thenThrow(const ConflictException('stale'));
       when(() => api.get(any(), query: any(named: 'query')))
           .thenThrow(const NetworkException('offline'));
-      await timed.syncPending();
+      await timedQueue.syncPending();
       clearInteractions(api);
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.put(any(), body: any(named: 'body')));
-      expect(await timed.nextRetryAt(), isNull);
+      expect(await timedQueue.nextRetryAt(), isNull);
     });
 
     test('a rejected order is sent again only after an edit', () async {
       final localId = await timed.createOrder(draft);
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const ValidationException('Invalid item', {}));
-      await timed.syncPending();
-      await timed.syncPending();
+      await timedQueue.syncPending();
+      await timedQueue.syncPending();
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
 
       await timed.updateOrder(localId, draft);
       expect((await onlyOperation()).lastError, isNull);
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
     });
@@ -865,12 +891,12 @@ void main() {
       await timed.createOrder(draft);
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const NetworkException('offline'));
-      await timed.syncPending();
-      expect(await timed.nextRetryAt(), isNotNull);
+      await timedQueue.syncPending();
+      expect(await timedQueue.nextRetryAt(), isNotNull);
 
-      await timed.clearBackoff();
+      await timedQueue.clearBackoff();
 
-      expect(await timed.nextRetryAt(), isNull);
+      expect(await timedQueue.nextRetryAt(), isNull);
       expect((await onlyOperation()).nextAttemptAt, isNull);
     });
 
@@ -879,7 +905,7 @@ void main() {
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const SessionExpiredException('expired'));
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       final queued = await onlyOperation();
       expect(queued.attempts, 0);
@@ -900,7 +926,7 @@ void main() {
     when(() => api.patch(any(), body: any(named: 'body')))
         .thenThrow(const NotFoundException('gone'));
 
-    await repository.syncPending();
+    await syncQueue.syncPending();
 
     final order = (await db.select(db.orders).get()).single;
     expect(order.syncStatus, SyncStatus.conflict);
@@ -909,7 +935,7 @@ void main() {
   });
 
   test('asking about a conflict on an unknown order fails loudly', () {
-    expect(() => repository.fetchConflict('nope'), throwsStateError);
+    expect(() => resolver.fetchConflict('nope'), throwsStateError);
   });
 
   group('resolving a conflict', () {
@@ -966,7 +992,7 @@ void main() {
       when(() => api.put(any(), body: any(named: 'body')))
           .thenThrow(const ConflictException('stale'));
       serverReturns(server);
-      await repository.syncPending();
+      await syncQueue.syncPending();
     }
 
     test('a 409 marks the order and keeps the server copy', () async {
@@ -981,7 +1007,7 @@ void main() {
     test('a newer draft on the server offers both choices', () async {
       await staleEdit(onServer());
 
-      final conflict = await repository.fetchConflict('local-1');
+      final conflict = await resolver.fetchConflict('local-1');
 
       expect(conflict.canKeepMine, isTrue);
       expect(conflict.server?.notes, 'Theirs');
@@ -993,7 +1019,7 @@ void main() {
       () async {
         await staleEdit(onServer(status: 'sent'));
 
-        final conflict = await repository.fetchConflict('local-1');
+        final conflict = await resolver.fetchConflict('local-1');
 
         expect(conflict.canKeepMine, isFalse);
         expect(conflict.server?.status, OrderStatus.sent);
@@ -1008,9 +1034,9 @@ void main() {
         when(() => api.patch(any(), body: any(named: 'body')))
             .thenThrow(const ConflictException('stale'));
         serverReturns(onServer());
-        await repository.syncPending();
+        await syncQueue.syncPending();
 
-        expect((await repository.fetchConflict('local-1')).canKeepMine, isTrue);
+        expect((await resolver.fetchConflict('local-1')).canKeepMine, isTrue);
       },
     );
 
@@ -1020,9 +1046,9 @@ void main() {
       when(() => api.patch(any(), body: any(named: 'body')))
           .thenThrow(const ForbiddenException('Admins only'));
       serverReturns(onServer(status: 'sent', version: 1));
-      await repository.syncPending();
+      await syncQueue.syncPending();
 
-      final conflict = await repository.fetchConflict('local-1');
+      final conflict = await resolver.fetchConflict('local-1');
 
       expect(conflict.canKeepMine, isFalse);
       expect(conflict.serverDeleted, isFalse);
@@ -1035,7 +1061,7 @@ void main() {
         when(() => api.get('/orders/s1'))
             .thenThrow(const NotFoundException('gone'));
 
-        final conflict = await repository.fetchConflict('local-1');
+        final conflict = await resolver.fetchConflict('local-1');
 
         expect(conflict.serverDeleted, isTrue);
         expect(conflict.canKeepMine, isFalse);
@@ -1048,7 +1074,7 @@ void main() {
       when(() => api.get('/orders/s1'))
           .thenThrow(const NetworkException('offline'));
 
-      final conflict = await repository.fetchConflict('local-1');
+      final conflict = await resolver.fetchConflict('local-1');
 
       expect(conflict.server?.notes, 'Theirs');
       expect(conflict.canKeepMine, isTrue);
@@ -1062,7 +1088,7 @@ void main() {
           .thenThrow(const NetworkException('offline'));
 
       expect(
-        () => repository.fetchConflict('local-1'),
+        () => resolver.fetchConflict('local-1'),
         throwsA(isA<NetworkException>()),
       );
     });
@@ -1075,9 +1101,9 @@ void main() {
           (_) async => ApiResponse(statusCode: 200, data: onServer(version: 5)),
         );
 
-        await repository.keepMine('local-1');
+        await resolver.keepMine('local-1');
         expect((await only()).syncStatus, SyncStatus.pending);
-        await repository.syncPending();
+        await syncQueue.syncPending();
 
         final body =
             verify(() => api.put('/orders/s1', body: captureAny(named: 'body')))
@@ -1098,7 +1124,7 @@ void main() {
       () async {
         await staleEdit(onServer(status: 'sent'));
 
-        expect(() => repository.keepMine('local-1'), throwsStateError);
+        expect(() => resolver.keepMine('local-1'), throwsStateError);
         expect((await only()).syncStatus, SyncStatus.conflict);
       },
     );
@@ -1108,7 +1134,7 @@ void main() {
       () async {
         await staleEdit(onServer());
 
-        await repository.useServer('local-1');
+        await resolver.useServer('local-1');
 
         final order = await only();
         expect(order.syncStatus, SyncStatus.synced);
@@ -1124,7 +1150,7 @@ void main() {
     test('discarding removes an order the server no longer has', () async {
       await staleEdit(onServer());
 
-      await repository.discard('local-1');
+      await resolver.discard('local-1');
 
       expect(await db.select(db.orders).get(), isEmpty);
       expect(await db.select(db.orderItems).get(), isEmpty);
@@ -1134,14 +1160,15 @@ void main() {
     test('only a conflicted order can be resolved', () async {
       await syncedOrder();
 
-      expect(() => repository.useServer('local-1'), throwsStateError);
-      expect(() => repository.discard('local-1'), throwsStateError);
+      expect(() => resolver.useServer('local-1'), throwsStateError);
+      expect(() => resolver.discard('local-1'), throwsStateError);
     });
   });
 
   group('a create that may have reached the server', () {
     late DateTime clock;
     late OrdersRepository timed;
+    late OrderSyncQueue timedQueue;
 
     const draft = OrderDraft(
       customerUuid: 'customer-1',
@@ -1185,7 +1212,7 @@ void main() {
       await timed.createOrder(order);
       when(() => api.post(any(), body: any(named: 'body')))
           .thenThrow(const NetworkException('offline'));
-      await timed.syncPending();
+      await timedQueue.syncPending();
       clearInteractions(api);
       clock = clock.add(const Duration(minutes: 1));
     }
@@ -1205,7 +1232,19 @@ void main() {
 
     setUp(() {
       clock = DateTime.utc(2026, 12, 4, 12);
-      timed = OrdersRepository(api: api, db: db, now: () => clock);
+      final store = OrdersStore(db);
+      timed = OrdersRepository(
+        api: api,
+        db: db,
+        store: store,
+        now: () => clock,
+      );
+      timedQueue = OrderSyncQueue(
+        api: api,
+        db: db,
+        store: store,
+        now: () => clock,
+      );
     });
 
     test('is adopted instead of sent again', () async {
@@ -1213,7 +1252,7 @@ void main() {
       serverHas([onServer('s1')]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.post(any(), body: any(named: 'body')));
       final order = (await db.select(db.orders).get()).single;
@@ -1227,7 +1266,7 @@ void main() {
       serverHas([]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(
         () => api.get(
@@ -1245,7 +1284,7 @@ void main() {
       serverHas([]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
       expect((await db.select(db.orders).get()).single.serverUuid, 'new');
@@ -1256,7 +1295,7 @@ void main() {
       serverHas([onServer('s1', quantity: 5)]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
     });
@@ -1266,7 +1305,7 @@ void main() {
       serverHas([onServer('s1', notes: 'Early')]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
     });
@@ -1278,7 +1317,7 @@ void main() {
       ]);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verify(() => api.post(any(), body: any(named: 'body'))).called(1);
     });
@@ -1295,7 +1334,7 @@ void main() {
         serverHas([onServer('s1')]);
         postWorks();
 
-        await timed.syncPending();
+        await timedQueue.syncPending();
 
         verify(() => api.post(any(), body: any(named: 'body'))).called(1);
       },
@@ -1319,7 +1358,7 @@ void main() {
       );
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.post(any(), body: any(named: 'body')));
       expect((await db.select(db.orders).get()).single.serverUuid, 's1');
@@ -1334,7 +1373,7 @@ void main() {
             .thenThrow(const NotFoundException('gone'));
         postWorks();
 
-        await timed.syncPending();
+        await timedQueue.syncPending();
 
         verify(() => api.post(any(), body: any(named: 'body'))).called(1);
       },
@@ -1346,7 +1385,7 @@ void main() {
           .thenThrow(const NetworkException('offline'));
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.post(any(), body: any(named: 'body')));
       final queued = (await db.select(db.syncQueue).get()).single;
@@ -1363,7 +1402,7 @@ void main() {
         ),
       );
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       final queued = (await db.select(db.syncQueue).get()).single;
       expect(queued.sendingSince, isNotNull);
@@ -1373,7 +1412,7 @@ void main() {
       await timed.createOrder(draft);
       postWorks();
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.get(any(), query: any(named: 'query')));
     });
@@ -1433,7 +1472,7 @@ void main() {
             ApiResponse(statusCode: 200, data: onServer('s1', quantity: 5)),
       );
 
-      await timed.syncPending();
+      await timedQueue.syncPending();
 
       verifyNever(() => api.post(any(), body: any(named: 'body')));
       verify(() => api.put('/orders/s1', body: any(named: 'body'))).called(1);

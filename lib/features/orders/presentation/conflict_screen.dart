@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/widgets/action_bar.dart';
+import 'package:field_orders/features/orders/data/conflict_resolver.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_conflict.dart';
@@ -83,7 +84,7 @@ class _Content extends ConsumerWidget {
   final OrderConflict conflict;
 
   Future<void> _keepMine(BuildContext context, WidgetRef ref) async {
-    await ref.read(ordersRepositoryProvider).keepMine(localId);
+    await ref.read(conflictResolverProvider).keepMine(localId);
     unawaited(ref.read(syncEngineProvider).sync());
     if (context.mounted) context.pop();
   }
@@ -96,7 +97,7 @@ class _Content extends ConsumerWidget {
       action: context.l10n.useServerAction,
     );
     if (confirmed != true || !context.mounted) return;
-    await ref.read(ordersRepositoryProvider).useServer(localId);
+    await ref.read(conflictResolverProvider).useServer(localId);
     if (context.mounted) context.pop();
   }
 
@@ -108,7 +109,7 @@ class _Content extends ConsumerWidget {
       action: context.l10n.discardAction,
     );
     if (confirmed != true || !context.mounted) return;
-    await ref.read(ordersRepositoryProvider).discard(localId);
+    await ref.read(conflictResolverProvider).discard(localId);
     if (context.mounted) context.go('/orders');
   }
 

@@ -38,9 +38,9 @@ Where each requirement of the challenge lives in the code and in the tests.
 | R3 | Paginated list with loading, error and empty states | [orders_list_notifier.dart](lib/features/orders/presentation/orders_list_notifier.dart), [orders_screen.dart](lib/features/orders/presentation/orders_screen.dart) | [orders_list_notifier_test.dart](test/features/orders/orders_list_notifier_test.dart), [orders_screen_test.dart](test/features/orders/orders_screen_test.dart) |
 | R4 | Create, edit and change the status of an order | [order_form_screen.dart](lib/features/orders/presentation/order_form_screen.dart), [order_detail_screen.dart](lib/features/orders/presentation/order_detail_screen.dart) | [order_form_screen_test.dart](test/features/orders/order_form_screen_test.dart), [order_detail_screen_test.dart](test/features/orders/order_detail_screen_test.dart) |
 | R5 | Works offline, the list comes from SQLite | [orders_repository.dart](lib/features/orders/data/orders_repository.dart), [database/](lib/core/database) | [orders_repository_test.dart](test/features/orders/orders_repository_test.dart) |
-| R6 | Sync queue drained when the connection returns | [sync_engine.dart](lib/core/sync/sync_engine.dart), [sync_engine_provider.dart](lib/features/orders/data/sync_engine_provider.dart) | [sync_engine_test.dart](test/core/sync/sync_engine_test.dart), [sync_engine_provider_test.dart](test/features/orders/sync_engine_provider_test.dart) |
+| R6 | Sync queue drained when the connection returns | [sync_engine.dart](lib/core/sync/sync_engine.dart), [sync_engine_provider.dart](lib/features/orders/data/sync_engine_provider.dart), [order_sync_queue.dart](lib/features/orders/data/order_sync_queue.dart) | [sync_engine_test.dart](test/core/sync/sync_engine_test.dart), [sync_engine_provider_test.dart](test/features/orders/sync_engine_provider_test.dart), [orders_repository_test.dart](test/features/orders/orders_repository_test.dart) |
 | R7 | Synced, pending or conflict on each order | [sync_status_badge.dart](lib/features/orders/presentation/sync_status_badge.dart) | [orders_screen_test.dart](test/features/orders/orders_screen_test.dart) |
-| R8 | 409: keep mine or use the server version | [conflict_screen.dart](lib/features/orders/presentation/conflict_screen.dart), [order_conflict.dart](lib/features/orders/domain/order_conflict.dart) | [conflict_screen_test.dart](test/features/orders/conflict_screen_test.dart) |
+| R8 | 409: keep mine or use the server version | [conflict_screen.dart](lib/features/orders/presentation/conflict_screen.dart), [conflict_resolver.dart](lib/features/orders/data/conflict_resolver.dart), [order_conflict.dart](lib/features/orders/domain/order_conflict.dart) | [conflict_screen_test.dart](test/features/orders/conflict_screen_test.dart), [orders_repository_test.dart](test/features/orders/orders_repository_test.dart) |
 | R9 | Riverpod for state and dependency injection | `Notifier` classes and providers with `riverpod_generator`, overridden in the tests | |
 | R10 | Two migration versions | [app_database.dart](lib/core/database/app_database.dart), [drift_schemas/](drift_schemas) | [migration_test.dart](test/core/database/migration_test.dart) |
 | R11 | Unit tests for a Notifier and a Repository | | [orders_list_notifier_test.dart](test/features/orders/orders_list_notifier_test.dart), [auth_notifier_test.dart](test/features/auth/auth_notifier_test.dart), [orders_repository_test.dart](test/features/orders/orders_repository_test.dart), [catalog_repository_test.dart](test/features/catalog/catalog_repository_test.dart) |
@@ -137,7 +137,8 @@ lib/
   features/
     auth/       API key, login, session state, user menu
     catalog/    customers and products cached for offline orders
-    orders/     list, detail, form, conflict, repository, sync wiring
+    orders/     list, detail, form, conflict; repository, sync queue and
+                conflict resolver over a shared store
   l10n/         ARB files (pt, en) and generated localizations
 ```
 

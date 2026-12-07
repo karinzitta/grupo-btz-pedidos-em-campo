@@ -5,6 +5,7 @@ import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
+import 'package:field_orders/features/orders/data/conflict_resolver.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_conflict.dart';
@@ -17,6 +18,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 class _MockOrdersRepository extends Mock implements OrdersRepository {}
+
+class _MockConflictResolver extends Mock implements ConflictResolver {}
 
 class _MockSyncEngine extends Mock implements SyncEngine {}
 
@@ -73,10 +76,12 @@ OrderConflict _conflict({
 
 void main() {
   late _MockOrdersRepository repository;
+  late _MockConflictResolver resolver;
   late _MockSyncEngine engine;
 
   setUp(() {
     repository = _MockOrdersRepository();
+    resolver = _MockConflictResolver();
     when(() => repository.watchOrder('order-1'))
         .thenAnswer((_) => Stream.value(_mine()));
     engine = _MockSyncEngine();
@@ -110,6 +115,7 @@ void main() {
       ProviderScope(
         overrides: [
           ordersRepositoryProvider.overrideWithValue(repository),
+          conflictResolverProvider.overrideWithValue(resolver),
           syncEngineProvider.overrideWithValue(engine),
         ],
         child: localizedApp(router: router),
@@ -120,7 +126,7 @@ void main() {
   }
 
   void serverIs(OrderConflict conflict) =>
-      when(() => repository.fetchConflict('order-1'))
+      when(() => resolver.fetchConflict('order-1'))
           .thenAnswer((_) async => conflict);
 
   testWidgets('puts the two versions side by side and flags what differs', (
@@ -176,13 +182,13 @@ void main() {
 
   testWidgets('keeping mine queues the change again and syncs', (tester) async {
     serverIs(_conflict());
-    when(() => repository.keepMine('order-1')).thenAnswer((_) async {});
+    when(() => resolver.keepMine('order-1')).thenAnswer((_) async {});
     await show(tester);
 
     await tester.tap(find.text('Keep mine'));
     await tester.pumpAndSettle();
 
-    verify(() => repository.keepMine('order-1')).called(1);
+    verify(() => resolver.keepMine('order-1')).called(1);
     verify(() => engine.sync()).called(1);
     expect(find.text('open'), findsOneWidget);
   });
@@ -191,7 +197,7 @@ void main() {
     tester,
   ) async {
     serverIs(_conflict());
-    when(() => repository.useServer('order-1')).thenAnswer((_) async {});
+    when(() => resolver.useServer('order-1')).thenAnswer((_) async {});
     await show(tester);
 
     await tester.tap(find.text('Use the server version'));
@@ -200,12 +206,12 @@ void main() {
       find.text('Your changes to this order will be lost.'),
       findsOneWidget,
     );
-    verifyNever(() => repository.useServer(any()));
+    verifyNever(() => resolver.useServer(any()));
 
     await tester.tap(find.text('Use server version'));
     await tester.pumpAndSettle();
 
-    verify(() => repository.useServer('order-1')).called(1);
+    verify(() => resolver.useServer('order-1')).called(1);
     expect(find.text('open'), findsOneWidget);
   });
 
@@ -218,7 +224,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
 
-    verifyNever(() => repository.useServer(any()));
+    verifyNever(() => resolver.useServer(any()));
     expect(find.text('Resolve conflict'), findsOneWidget);
   });
 
@@ -226,7 +232,7 @@ void main() {
     tester,
   ) async {
     serverIs(const OrderConflict(server: null, canKeepMine: false));
-    when(() => repository.discard('order-1')).thenAnswer((_) async {});
+    when(() => resolver.discard('order-1')).thenAnswer((_) async {});
     await show(tester);
 
     expect(find.text('This order was deleted on the server.'), findsOneWidget);
@@ -239,14 +245,14 @@ void main() {
     await tester.tap(find.text('Discard'));
     await tester.pumpAndSettle();
 
-    verify(() => repository.discard('order-1')).called(1);
+    verify(() => resolver.discard('order-1')).called(1);
     expect(find.text('orders list'), findsOneWidget);
   });
 
   testWidgets('without a connection it says so and can try again', (
     tester,
   ) async {
-    when(() => repository.fetchConflict('order-1'))
+    when(() => resolver.fetchConflict('order-1'))
         .thenThrow(const NetworkException('offline'));
     await show(tester);
 

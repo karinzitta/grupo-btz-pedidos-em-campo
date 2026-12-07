@@ -4,7 +4,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
-import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/data/order_sync_queue.dart';
 import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -34,11 +34,11 @@ bool _hasNetwork(List<ConnectivityResult> results) =>
 /// themselves.
 @Riverpod(keepAlive: true)
 SyncEngine syncEngine(Ref ref) {
-  final repository = ref.watch(ordersRepositoryProvider);
+  final queue = ref.watch(orderSyncQueueProvider);
   final engine = SyncEngine(
-    drain: repository.syncPending,
-    nextRetryAt: repository.nextRetryAt,
-    clearBackoff: repository.clearBackoff,
+    drain: queue.syncPending,
+    nextRetryAt: queue.nextRetryAt,
+    clearBackoff: queue.clearBackoff,
     canSync: () => ref.read(authProvider).value is SignedIn,
   );
 
