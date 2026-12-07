@@ -7,6 +7,8 @@ import 'package:field_orders/features/auth/presentation/user_menu_button.dart';
 import 'package:field_orders/features/orders/presentation/order_status_chip.dart';
 import 'package:field_orders/features/orders/presentation/order_status_label.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
+import 'package:field_orders/features/orders/presentation/orders_search_notifier.dart';
+import 'package:field_orders/features/orders/presentation/orders_skeleton.dart';
 import 'package:field_orders/features/orders/presentation/sync_banner.dart';
 import 'package:field_orders/features/orders/presentation/sync_status_badge.dart';
 import 'package:field_orders/l10n/l10n.dart';
@@ -22,12 +24,20 @@ class OrdersScreen extends ConsumerStatefulWidget {
 }
 
 class _OrdersScreenState extends ConsumerState<OrdersScreen> {
+  final _search = TextEditingController();
   OrderStatus? _filter;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final list = ref.watch(ordersListProvider(_filter));
     final notifier = ref.read(ordersListProvider(_filter).notifier);
+    final search = ref.watch(ordersSearchProvider);
 
     return Scaffold(
       floatingActionButton: FloatingActionButton.extended(
@@ -55,6 +65,10 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               ),
             ),
             const SyncBanner(),
+            _SearchField(
+              controller: _search,
+              onChanged: ref.read(ordersSearchProvider.notifier).update,
+            ),
             _StatusFilter(
               selected: _filter,
               onSelected: (status) => setState(() => _filter = status),
@@ -70,6 +84,7 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
                   child: _Body(
                     list: list,
                     filter: _filter,
+                    search: search.trim(),
                     onRetry: notifier.refresh,
                     onRetryMore: notifier.retry,
                   ),
@@ -77,6 +92,42 @@ class _OrdersScreenState extends ConsumerState<OrdersScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.onChanged});
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: TextField(
+        controller: controller,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
+          hintText: context.l10n.searchOrders,
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: ListenableBuilder(
+            listenable: controller,
+            builder: (context, _) => controller.text.isEmpty
+                ? const SizedBox.shrink()
+                : IconButton(
+                    tooltip: context.l10n.clearSearch,
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      controller.clear();
+                      onChanged('');
+                    },
+                  ),
+          ),
         ),
       ),
     );
@@ -144,19 +195,21 @@ class _Body extends StatelessWidget {
   const _Body({
     required this.list,
     required this.filter,
+    required this.search,
     required this.onRetry,
     required this.onRetryMore,
   });
 
   final OrdersListState list;
   final OrderStatus? filter;
+  final String search;
   final Future<void> Function() onRetry;
   final Future<void> Function() onRetryMore;
 
   @override
   Widget build(BuildContext context) {
     if (list.isLoading) {
-      return const _Message(child: CircularProgressIndicator());
+      return const OrdersSkeleton();
     }
     if (list.hasFailed) {
       return _Message(
@@ -183,7 +236,10 @@ class _Body extends StatelessWidget {
           children: [
             const _MessageIcon(Icons.inbox_outlined),
             Text(
-              filter == null
+              textAlign: TextAlign.center,
+              search.isNotEmpty
+                  ? context.l10n.noOrdersMatch(search)
+                  : filter == null
                   ? context.l10n.noOrdersYet
                   : context.l10n.noOrdersWithStatus(filter!.name),
             ),
@@ -225,8 +281,7 @@ class _Body extends StatelessWidget {
   }
 }
 
-/// Scrollable so pull-to-refresh also works on the loading, error and empty
-/// states.
+/// Scrollable so pull-to-refresh also works on the error and empty states.
 class _Message extends StatelessWidget {
   const _Message({required this.child});
 

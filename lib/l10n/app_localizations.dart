@@ -326,6 +326,30 @@ abstract class AppLocalizations {
   /// **'{status, select, draft{No draft orders.} sent{No sent orders.} invoiced{No invoiced orders.} other{No orders.}}'**
   String noOrdersWithStatus(String status);
 
+  /// No description provided for @searchOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by customer'**
+  String get searchOrders;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get clearSearch;
+
+  /// No description provided for @noOrdersMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No orders match “{query}” on this device.'**
+  String noOrdersMatch(String query);
+
+  /// No description provided for @loadingOrders.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading orders'**
+  String get loadingOrders;
+
   /// No description provided for @tryAgain.
   ///
   /// In en, this message translates to:

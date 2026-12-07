@@ -54,10 +54,10 @@ class _Step extends StatelessWidget {
         DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: reached ? colors.primary : Colors.white,
+            color: reached ? colors.primary : colors.surface,
             border: reached
                 ? null
-                : Border.all(color: const Color(0xFFC9CBD3), width: 2),
+                : Border.all(color: colors.outline, width: 2),
           ),
           child: SizedBox.square(
             dimension: 28,

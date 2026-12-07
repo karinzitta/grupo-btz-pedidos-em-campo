@@ -11,13 +11,19 @@ class OrderStatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final (background, foreground) = switch (status) {
       OrderStatus.draft => (
         colors.secondaryContainer,
         colors.onSecondaryContainer,
       ),
       OrderStatus.sent => (colors.primaryContainer, colors.primary),
+      OrderStatus.invoiced when dark => (
+        const Color(0xFF2E2250),
+        const Color(0xFFD0BCFF),
+      ),
       OrderStatus.invoiced => (
         const Color(0xFFEEE7FA),
         const Color(0xFF5B32A8),

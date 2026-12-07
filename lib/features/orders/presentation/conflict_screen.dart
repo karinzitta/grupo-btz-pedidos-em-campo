@@ -355,7 +355,7 @@ class _Cell extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: highlighted ? colors.primaryContainer : Colors.white,
+        color: highlighted ? colors.primaryContainer : colors.surface,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: highlighted ? colors.primary : colors.outlineVariant,

@@ -9,7 +9,7 @@ class ActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       child: DecoratedBox(
         decoration: BoxDecoration(
           border: Border(

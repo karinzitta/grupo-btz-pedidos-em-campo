@@ -10,6 +10,7 @@ import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
+import 'package:field_orders/features/orders/presentation/orders_skeleton.dart';
 import 'package:field_orders/features/orders/presentation/sync_banner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,8 +59,12 @@ void main() {
     bool connected = true,
     int pending = 0,
   }) async {
-    when(() => repository.watchOrders(status: any(named: 'status')))
-        .thenAnswer((_) => Stream.value(saved));
+    when(
+      () => repository.watchOrders(
+        status: any(named: 'status'),
+        search: any(named: 'search'),
+      ),
+    ).thenAnswer((_) => Stream.value(saved));
     when(() => repository.watchPendingCount())
         .thenAnswer((_) => Stream.value(pending));
     await tester.pumpWidget(
@@ -74,7 +79,9 @@ void main() {
     );
   }
 
-  testWidgets('shows a spinner until the first fetch finishes', (tester) async {
+  testWidgets('shows placeholders until the first fetch finishes', (
+    tester,
+  ) async {
     final fetch = Completer<bool>();
     when(() => repository.fetchPage(any(), status: any(named: 'status')))
         .thenAnswer((_) => fetch.future);
@@ -82,7 +89,8 @@ void main() {
     await show(tester, []);
     await tester.pump();
 
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(OrdersSkeleton), findsOneWidget);
+    expect(find.bySemanticsLabel('Loading orders'), findsOneWidget);
 
     fetch.complete(false);
     await tester.pumpAndSettle();
@@ -139,8 +147,60 @@ void main() {
     await tester.tap(find.text('Sent'));
     await tester.pumpAndSettle();
 
-    verify(() => repository.watchOrders(status: OrderStatus.sent)).called(1);
+    verify(() => repository.watchOrders(status: OrderStatus.sent, search: ''))
+        .called(1);
     verify(() => repository.fetchPage(1, status: OrderStatus.sent)).called(1);
+  });
+
+  group('search', () {
+    void matching(String term, List<Order> orders) {
+      when(
+        () => repository.watchOrders(
+          status: any(named: 'status'),
+          search: term,
+        ),
+      ).thenAnswer((_) => Stream.value(orders));
+    }
+
+    testWidgets('typing narrows the list to that customer', (tester) async {
+      await show(tester, [_order('Atacado Silva'), _order('Mercado Bom')]);
+      await tester.pumpAndSettle();
+      matching('silva', [_order('Atacado Silva')]);
+
+      await tester.enterText(find.byType(TextField), 'silva');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Atacado Silva'), findsOneWidget);
+      expect(find.text('Mercado Bom'), findsNothing);
+    });
+
+    testWidgets('says so when nobody matches', (tester) async {
+      await show(tester, [_order('Atacado Silva')]);
+      await tester.pumpAndSettle();
+      matching('zzz', []);
+
+      await tester.enterText(find.byType(TextField), 'zzz');
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('No orders match “zzz” on this device.'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('clearing brings the whole list back', (tester) async {
+      await show(tester, [_order('Atacado Silva'), _order('Mercado Bom')]);
+      await tester.pumpAndSettle();
+      matching('silva', [_order('Atacado Silva')]);
+      await tester.enterText(find.byType(TextField), 'silva');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Mercado Bom'), findsOneWidget);
+      expect(find.byTooltip('Clear search'), findsNothing);
+    });
   });
 
   testWidgets('each order says whether it is synced, pending or in conflict', (

@@ -139,6 +139,20 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get searchOrders => 'Search by customer';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String noOrdersMatch(String query) {
+    return 'No orders match “$query” on this device.';
+  }
+
+  @override
+  String get loadingOrders => 'Loading orders';
+
+  @override
   String get tryAgain => 'Try again';
 
   @override

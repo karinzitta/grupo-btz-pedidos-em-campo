@@ -5,6 +5,7 @@ import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:field_orders/features/orders/presentation/orders_search_notifier.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'orders_list_notifier.g.dart';
@@ -56,10 +57,17 @@ class OrdersList extends _$OrdersList {
   @override
   OrdersListState build(OrderStatus? status) {
     final repository = ref.watch(ordersRepositoryProvider);
-    final subscription = repository
-        .watchOrders(status: status)
-        .listen((orders) => state = state.copyWith(orders: orders));
-    ref.onDispose(subscription.cancel);
+    StreamSubscription<List<Order>>? subscription;
+    void watch(String search) {
+      subscription?.cancel();
+      subscription = repository
+          .watchOrders(status: status, search: search)
+          .listen((orders) => state = state.copyWith(orders: orders));
+    }
+
+    watch(ref.read(ordersSearchProvider));
+    ref.listen(ordersSearchProvider, (_, search) => watch(search));
+    ref.onDispose(() => subscription?.cancel());
     // Not synchronously: a provider cannot change its state while it builds.
     unawaited(Future.microtask(refresh));
     return const OrdersListState();

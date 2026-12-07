@@ -14,7 +14,8 @@ class FieldOrdersApp extends ConsumerWidget {
     return MaterialApp.router(
       title: appName,
       debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
+      theme: buildTheme(Brightness.light),
+      darkTheme: buildTheme(Brightness.dark),
       locale: ref.watch(localeControllerProvider),
       localizationsDelegates: localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

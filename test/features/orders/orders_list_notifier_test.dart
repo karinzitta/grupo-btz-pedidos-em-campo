@@ -8,6 +8,7 @@ import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
+import 'package:field_orders/features/orders/presentation/orders_search_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -42,8 +43,12 @@ void main() {
     when(() => engine.sync()).thenAnswer((_) async {});
     repository = _MockOrdersRepository();
     database = StreamController<List<Order>>.broadcast();
-    when(() => repository.watchOrders(status: any(named: 'status')))
-        .thenAnswer((_) => database.stream);
+    when(
+      () => repository.watchOrders(
+        status: any(named: 'status'),
+        search: any(named: 'search'),
+      ),
+    ).thenAnswer((_) => database.stream);
     container = ProviderContainer(
       overrides: [
         ordersRepositoryProvider.overrideWithValue(repository),
@@ -173,7 +178,34 @@ void main() {
     container.listen(ordersListProvider(OrderStatus.sent), (_, _) {});
     await pumpEventQueue();
 
-    verify(() => repository.watchOrders(status: OrderStatus.sent)).called(1);
+    verify(() => repository.watchOrders(status: OrderStatus.sent, search: ''))
+        .called(1);
     verify(() => repository.fetchPage(1, status: OrderStatus.sent)).called(1);
+  });
+
+  test('searching watches the database again without syncing again', () async {
+    fetchReturns(hasMore: false);
+    await open();
+    clearInteractions(engine);
+
+    container.read(ordersSearchProvider.notifier).update('bom');
+    await pumpEventQueue();
+
+    verify(() => repository.watchOrders(status: null, search: 'bom')).called(1);
+    verify(() => repository.fetchPage(1, status: null)).called(1);
+    verifyNever(() => engine.sync());
+  });
+
+  test('a status filter opened after typing keeps the search', () async {
+    fetchReturns(hasMore: false);
+    await open();
+    container.read(ordersSearchProvider.notifier).update('bom');
+
+    container.listen(ordersListProvider(OrderStatus.sent), (_, _) {});
+    await pumpEventQueue();
+
+    verify(
+      () => repository.watchOrders(status: OrderStatus.sent, search: 'bom'),
+    ).called(1);
   });
 }

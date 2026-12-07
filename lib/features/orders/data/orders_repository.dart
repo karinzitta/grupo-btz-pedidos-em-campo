@@ -43,10 +43,20 @@ class OrdersRepository {
   final AppDatabase _db;
   final DateTime Function() _now;
 
-  Stream<List<Order>> watchOrders({OrderStatus? status}) {
+  /// [search] matches the customer name. It only sees orders already on the
+  /// device, and SQLite folds the case of ASCII letters only.
+  Stream<List<Order>> watchOrders({OrderStatus? status, String search = ''}) {
     final query = _db.select(_db.orders)
       ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]);
     if (status != null) query.where((o) => o.status.equalsValue(status));
+    final term = search.trim();
+    if (term.isNotEmpty) {
+      final escaped = term.replaceAllMapped(
+        RegExp(r'[\\%_]'),
+        (match) => '\\${match[0]}',
+      );
+      query.where((o) => o.customerName.like('%$escaped%', escapeChar: r'\'));
+    }
     return query.watch();
   }
 

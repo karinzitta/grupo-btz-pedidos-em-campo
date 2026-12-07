@@ -59,6 +59,17 @@
       }
     }
   },
+  "searchOrders": "Search by customer",
+  "clearSearch": "Clear search",
+  "noOrdersMatch": "No orders match “{query}” on this device.",
+  "@noOrdersMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "loadingOrders": "Loading orders",
   "tryAgain": "Try again",
   "ordersOffline": "No connection. Showing what is saved on this device.",
   "offlineTitle": "You are offline",

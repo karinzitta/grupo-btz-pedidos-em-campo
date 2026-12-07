@@ -141,6 +141,20 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String get searchOrders => 'Buscar por cliente';
+
+  @override
+  String get clearSearch => 'Limpar busca';
+
+  @override
+  String noOrdersMatch(String query) {
+    return 'Nenhum pedido de “$query” neste aparelho.';
+  }
+
+  @override
+  String get loadingOrders => 'Carregando pedidos';
+
+  @override
   String get tryAgain => 'Tentar de novo';
 
   @override

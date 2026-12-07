@@ -10,13 +10,15 @@ class SyncStatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
     final (icon, label, background, foreground) = switch (status) {
       SyncStatus.synced => (
         Icons.check_rounded,
         context.l10n.syncSynced,
-        const Color(0xFFE3F2EA),
-        const Color(0xFF1B6B47),
+        dark ? const Color(0xFF16342A) : const Color(0xFFE3F2EA),
+        dark ? const Color(0xFF7BD3A4) : const Color(0xFF1B6B47),
       ),
       SyncStatus.pending => (
         Icons.schedule,

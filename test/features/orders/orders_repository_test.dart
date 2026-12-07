@@ -68,6 +68,7 @@ void main() {
     required SyncStatus syncStatus,
     String? serverUuid,
     String total = '10.00',
+    String customerName = 'Mercado Bom Preço Ltda',
   }) {
     final now = DateTime.utc(2026, 12, 4, 9);
     return db
@@ -77,7 +78,7 @@ void main() {
             localId: localId,
             serverUuid: Value(serverUuid),
             customerUuid: 'customer-1',
-            customerName: 'Mercado Bom Preço Ltda',
+            customerName: customerName,
             status: OrderStatus.draft,
             total: Money.parse(total),
             syncStatus: syncStatus,
@@ -171,6 +172,54 @@ void main() {
 
     expect([for (final o in all) o.localId], ['new', 'old']);
     expect([for (final o in sent) o.localId], ['new']);
+  });
+
+  group('searching by customer', () {
+    Future<List<String>> found(String search, {OrderStatus? status}) async {
+      final orders = await repository
+          .watchOrders(status: status, search: search)
+          .first;
+      return [for (final order in orders) order.localId];
+    }
+
+    setUp(() async {
+      await insertLocal(
+        'bom',
+        syncStatus: SyncStatus.synced,
+        customerName: 'Mercado Bom Preço Ltda',
+      );
+      await insertLocal(
+        'silva',
+        syncStatus: SyncStatus.synced,
+        customerName: 'Atacado Silva',
+      );
+      await insertLocal(
+        'half',
+        syncStatus: SyncStatus.synced,
+        customerName: '50%_Off Store',
+      );
+    });
+
+    test('finds part of the name whatever the case', () async {
+      expect(await found('SILVA'), ['silva']);
+      expect(await found('mercado bom'), ['bom']);
+    });
+
+    test('ignores blanks around the term and an empty term', () async {
+      expect(await found('  atacado '), ['silva']);
+      expect(await found('   '), hasLength(3));
+    });
+
+    test('reads percent and underscore as plain characters', () async {
+      expect(await found('%'), ['half']);
+      expect(await found('_'), ['half']);
+      expect(await found('0%_'), ['half']);
+    });
+
+    test('works together with the status filter', () async {
+      expect(await found('silva', status: OrderStatus.sent), isEmpty);
+      expect(await found('silva', status: OrderStatus.draft), ['silva']);
+    });
   });
 
   test('counts only the orders still waiting for the network', () async {

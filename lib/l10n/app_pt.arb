@@ -45,6 +45,17 @@
   "yesterday": "Ontem",
   "noOrdersYet": "Nenhum pedido ainda.",
   "noOrdersWithStatus": "{status, select, draft{Nenhum pedido em rascunho.} sent{Nenhum pedido enviado.} invoiced{Nenhum pedido faturado.} other{Nenhum pedido.}}",
+  "searchOrders": "Buscar por cliente",
+  "clearSearch": "Limpar busca",
+  "noOrdersMatch": "Nenhum pedido de “{query}” neste aparelho.",
+  "@noOrdersMatch": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "loadingOrders": "Carregando pedidos",
   "tryAgain": "Tentar de novo",
   "ordersOffline": "Sem conexão. Mostrando o que está salvo neste aparelho.",
   "offlineTitle": "Você está offline",

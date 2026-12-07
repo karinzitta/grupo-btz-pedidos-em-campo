@@ -38,7 +38,7 @@ class UserMenuButton extends ConsumerWidget {
         tooltip: context.l10n.account,
         icon: const Icon(Icons.person_outline),
         style: IconButton.styleFrom(
-          backgroundColor: Colors.white,
+          backgroundColor: colors.surface,
           side: BorderSide(color: colors.outlineVariant),
           minimumSize: const Size.square(_buttonSize),
         ),
