@@ -14,6 +14,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+// What the API accepts in one order.
+const _maxItems = 100;
+const _maxNotesLength = 1000;
+const _maxQuantity = 9999;
+
+const _quantityFieldWidth = 72.0;
+
 /// Creates an order, or edits the one at [localId].
 class OrderFormScreen extends ConsumerWidget {
   const OrderFormScreen({this.localId, super.key});
@@ -198,23 +205,10 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
-                DropdownButtonFormField<String>(
-                  initialValue: _customerUuid,
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: context.l10n.customer),
-                  items: [
-                    for (final customer in widget.customers)
-                      DropdownMenuItem(
-                        value: customer.uuid,
-                        child: Text(
-                          customer.name,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                  ],
+                _CustomerField(
+                  customers: widget.customers,
+                  value: _customerUuid,
                   onChanged: (value) => setState(() => _customerUuid = value),
-                  validator: (value) =>
-                      value == null ? context.l10n.chooseCustomer : null,
                 ),
                 const SizedBox(height: 24),
                 SectionLabel(context.l10n.items),
@@ -235,7 +229,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                     ),
                   ),
                 OutlinedButton.icon(
-                  onPressed: _rows.length >= 100
+                  onPressed: _rows.length >= _maxItems
                       ? null
                       : () => setState(() => _rows.add(_ItemRow())),
                   style: OutlinedButton.styleFrom(
@@ -250,33 +244,14 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                   controller: _notes,
                   decoration: InputDecoration(labelText: context.l10n.notes),
                   maxLines: 3,
-                  maxLength: 1000,
+                  maxLength: _maxNotesLength,
                 ),
               ],
             ),
           ),
           ActionBar(
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Text(
-                    context.l10n.estimatedTotal,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    context.money(_estimatedTotal),
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      fontSize: 22,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ],
-              ),
+              _TotalRow(_estimatedTotal),
               Text(
                 context.l10n.pricesNote,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -316,8 +291,6 @@ class _ItemCard extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback? onRemove;
 
-  static const _maxQuantity = 9999;
-
   int? get _quantity => int.tryParse(row.quantity.text);
 
   void _step(int by) {
@@ -337,40 +310,7 @@ class _ItemCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 8,
           children: [
-            DropdownButtonFormField<String>(
-              initialValue: row.productUuid,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: context.l10n.product),
-              // The closed field has little room, so it shows the name only;
-              // the open menu adds the price under it.
-              selectedItemBuilder: (context) => [
-                for (final option in options.values)
-                  Text(option.name, overflow: TextOverflow.ellipsis),
-              ],
-              items: [
-                for (final option in options.values)
-                  DropdownMenuItem(
-                    value: option.uuid,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(option.name, overflow: TextOverflow.ellipsis),
-                        Text(
-                          context.money(option.price),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-              onChanged: (value) {
-                row.productUuid = value;
-                onChanged();
-              },
-              validator: (value) =>
-                  value == null ? context.l10n.chooseProduct : null,
-            ),
+            _ProductField(row: row, options: options, onChanged: onChanged),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -380,33 +320,7 @@ class _ItemCard extends StatelessWidget {
                   style: _stepStyle(theme),
                   onPressed: (quantity ?? 1) > 1 ? () => _step(-1) : null,
                 ),
-                SizedBox(
-                  width: 72,
-                  child: TextFormField(
-                    controller: row.quantity,
-                    textAlign: TextAlign.center,
-                    decoration: InputDecoration(
-                      labelText: context.l10n.quantityShort,
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
-                      ),
-                    ),
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                    onChanged: (_) => onChanged(),
-                    validator: (value) {
-                      final quantity = int.tryParse(value ?? '');
-                      if (quantity == null || quantity < 1) {
-                        return context.l10n.quantityMin;
-                      }
-                      return quantity > _maxQuantity
-                          ? context.l10n.quantityMax(_maxQuantity)
-                          : null;
-                    },
-                  ),
-                ),
+                _QuantityField(controller: row.quantity, onChanged: onChanged),
                 IconButton(
                   tooltip: context.l10n.increaseQuantity,
                   icon: const Icon(Icons.add),
@@ -445,4 +359,150 @@ class _ItemCard extends StatelessWidget {
     backgroundColor: theme.colorScheme.surface,
     side: BorderSide(color: theme.colorScheme.outlineVariant),
   );
+}
+
+class _CustomerField extends StatelessWidget {
+  const _CustomerField({
+    required this.customers,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<Customer> customers;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: context.l10n.customer),
+      items: [
+        for (final customer in customers)
+          DropdownMenuItem(
+            value: customer.uuid,
+            child: Text(customer.name, overflow: TextOverflow.ellipsis),
+          ),
+      ],
+      onChanged: onChanged,
+      validator: (value) => value == null ? context.l10n.chooseCustomer : null,
+    );
+  }
+}
+
+class _TotalRow extends StatelessWidget {
+  const _TotalRow(this.total);
+
+  final Money total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          context.l10n.estimatedTotal,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const Spacer(),
+        Text(
+          context.money(total),
+          style: theme.textTheme.headlineSmall?.copyWith(
+            fontSize: 22,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ProductField extends StatelessWidget {
+  const _ProductField({
+    required this.row,
+    required this.options,
+    required this.onChanged,
+  });
+
+  final _ItemRow row;
+  final Map<String, _ProductOption> options;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return DropdownButtonFormField<String>(
+      initialValue: row.productUuid,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: context.l10n.product),
+      // The closed field has little room, so it shows the name only;
+      // the open menu adds the price under it.
+      selectedItemBuilder: (context) => [
+        for (final option in options.values)
+          Text(option.name, overflow: TextOverflow.ellipsis),
+      ],
+      items: [
+        for (final option in options.values)
+          DropdownMenuItem(
+            value: option.uuid,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(option.name, overflow: TextOverflow.ellipsis),
+                Text(
+                  context.money(option.price),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+      ],
+      onChanged: (value) {
+        row.productUuid = value;
+        onChanged();
+      },
+      validator: (value) => value == null ? context.l10n.chooseProduct : null,
+    );
+  }
+}
+
+class _QuantityField extends StatelessWidget {
+  const _QuantityField({required this.controller, required this.onChanged});
+
+  final TextEditingController controller;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: _quantityFieldWidth,
+      child: TextFormField(
+        controller: controller,
+        textAlign: TextAlign.center,
+        decoration: InputDecoration(
+          labelText: context.l10n.quantityShort,
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+        ),
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        onChanged: (_) => onChanged(),
+        validator: (value) {
+          final quantity = int.tryParse(value ?? '');
+          if (quantity == null || quantity < 1) {
+            return context.l10n.quantityMin;
+          }
+          return quantity > _maxQuantity
+              ? context.l10n.quantityMax(_maxQuantity)
+              : null;
+        },
+      ),
+    );
+  }
 }

@@ -35,6 +35,9 @@ class OrdersRepository {
 
   static const pageSize = 20;
 
+  /// The largest page the API serves.
+  static const _maxPageSize = 100;
+
   /// How far the device clock may be ahead of the server's, when deciding
   /// whether an order on the server is older than the one being sent.
   static const _clockSkew = Duration(minutes: 10);
@@ -516,7 +519,7 @@ class OrdersRepository {
         ordersPath,
         query: {
           'page': page,
-          'per_page': 100,
+          'per_page': _maxPageSize,
           'customer_uuid': sent['customer_uuid'],
         },
       );
