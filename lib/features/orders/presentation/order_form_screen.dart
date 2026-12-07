@@ -381,6 +381,7 @@ class _CustomerField extends StatelessWidget {
     return DropdownButtonFormField<String>(
       initialValue: value,
       isExpanded: true,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(labelText: context.l10n.customer),
       items: [
         for (final customer in customers)
@@ -412,6 +413,7 @@ class _ProductField extends StatelessWidget {
     return DropdownButtonFormField<String>(
       initialValue: row.productUuid,
       isExpanded: true,
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(labelText: context.l10n.product),
       // The closed field has little room, so it shows the name only;
       // the open menu adds the price under it.
@@ -457,6 +459,7 @@ class _QuantityField extends StatelessWidget {
       width: _quantityFieldWidth,
       child: TextFormField(
         controller: controller,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
         textAlign: TextAlign.center,
         decoration: InputDecoration(
           labelText: context.l10n.quantityShort,

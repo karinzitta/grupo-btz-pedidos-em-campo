@@ -49,7 +49,7 @@ class OrderSyncQueue {
       } on ValidationException catch (error) {
         await _rejected(next, error.message);
       } on ConflictException {
-        await _holdForUser(next);
+        if (!await _alreadyApplied(next)) await _holdForUser(next);
       } on ForbiddenException {
         // Only an admin can invoice. The local change cannot be sent, so the
         // order needs the same way out as a conflict.
@@ -65,6 +65,26 @@ class OrderSyncQueue {
         return;
       }
     }
+  }
+
+  /// A status change that reached the server but whose answer was lost comes
+  /// back as a 409 on the next try, because the version has moved. When the
+  /// server is already where the change was taking the order, there is nothing
+  /// for the user to resolve.
+  Future<bool> _alreadyApplied(QueuedOperation operation) async {
+    if (operation.operation != SyncOperation.status) return false;
+    final order = await _store.order(operation.orderLocalId);
+    if (order == null) return false;
+    final Json server;
+    try {
+      server = (await _api.get('$ordersPath/${order.serverUuid}')).object;
+    } on ApiException {
+      return false;
+    }
+    final wanted = (jsonDecode(operation.payload) as Json)['status'];
+    if (server['status'] != wanted) return false;
+    await _acceptServerAnswer(operation, order.localId, server);
+    return true;
   }
 
   Future<void> _holdForUser(QueuedOperation operation) async {
@@ -168,12 +188,18 @@ class OrderSyncQueue {
         rethrow;
       }
     }
-    await _db.transaction(() async {
-      await _store.writeServer(response.object, localId: order.localId);
-      await _store.deleteQueued(operation.id);
-      await _keepLocalChanges(order.localId);
-    });
+    await _acceptServerAnswer(operation, order.localId, response.object);
   }
+
+  Future<void> _acceptServerAnswer(
+    QueuedOperation operation,
+    String localId,
+    Json server,
+  ) => _db.transaction(() async {
+    await _store.writeServer(server, localId: localId);
+    await _store.deleteQueued(operation.id);
+    await _keepLocalChanges(localId);
+  });
 
   Future<ApiResponse> _request(
     SyncOperation operation,

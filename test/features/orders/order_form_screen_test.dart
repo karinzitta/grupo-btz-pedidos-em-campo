@@ -103,6 +103,25 @@ void main() {
     verifyNever(() => repository.createOrder(any()));
   });
 
+  testWidgets('an error goes away as soon as its field is fixed', (
+    tester,
+  ) async {
+    await openForm(tester, customers: [customer], products: [coffee]);
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Choose a customer'), findsOneWidget);
+    expect(find.text('Choose a product'), findsOneWidget);
+
+    await tester.tap(find.text('Customer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mercado Bom Preço Ltda').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Choose a customer'), findsNothing);
+    expect(find.text('Choose a product'), findsOneWidget);
+  });
+
   testWidgets('a failed save says so and lets the user try again', (
     tester,
   ) async {

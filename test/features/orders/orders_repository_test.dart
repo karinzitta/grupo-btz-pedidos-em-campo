@@ -1026,6 +1026,85 @@ void main() {
       },
     );
 
+    group('a status change that already reached the server', () {
+      Future<void> queueSent() async {
+        await syncedOrder();
+        await repository.changeStatus('local-1', OrderStatus.sent);
+      }
+
+      test('is taken as done when the retry gets a 409', () async {
+        await queueSent();
+        when(() => api.patch(any(), body: any(named: 'body')))
+            .thenThrow(const ConflictException('stale'));
+        serverReturns(onServer(status: 'sent'));
+
+        await syncQueue.syncPending();
+
+        final order = await only();
+        expect(order.syncStatus, SyncStatus.synced);
+        expect(order.status, OrderStatus.sent);
+        expect(order.version, 2);
+        expect(order.serverSnapshot, isNull);
+        expect(await db.select(db.syncQueue).get(), isEmpty);
+      });
+
+      test(
+        'lets the next change of the order go out on the new version',
+        () async {
+          await queueSent();
+          await repository.changeStatus('local-1', OrderStatus.invoiced);
+          var patches = 0;
+          when(() => api.patch(any(), body: any(named: 'body')))
+              .thenAnswer((_) async {
+                if (patches++ == 0) throw const ConflictException('stale');
+                return ApiResponse(
+                  statusCode: 200,
+                  data: onServer(status: 'invoiced', version: 3),
+                );
+              });
+          serverReturns(onServer(status: 'sent'));
+
+          await syncQueue.syncPending();
+
+          verify(
+            () => api.patch(
+              '/orders/s1/status',
+              body: {'status': 'invoiced', 'version': 2},
+            ),
+          ).called(1);
+          final order = await only();
+          expect(order.syncStatus, SyncStatus.synced);
+          expect(order.status, OrderStatus.invoiced);
+          expect(await db.select(db.syncQueue).get(), isEmpty);
+        },
+      );
+
+      test('stays a conflict when the server has another status', () async {
+        await queueSent();
+        when(() => api.patch(any(), body: any(named: 'body')))
+            .thenThrow(const ConflictException('stale'));
+        serverReturns(onServer(status: 'invoiced'));
+
+        await syncQueue.syncPending();
+
+        expect((await only()).syncStatus, SyncStatus.conflict);
+        expect(await db.select(db.syncQueue).get(), hasLength(1));
+      });
+
+      test('stays a conflict when the server cannot be asked', () async {
+        await queueSent();
+        when(() => api.patch(any(), body: any(named: 'body')))
+            .thenThrow(const ConflictException('stale'));
+        when(() => api.get('/orders/s1'))
+            .thenThrow(const NetworkException('offline'));
+
+        await syncQueue.syncPending();
+
+        expect((await only()).syncStatus, SyncStatus.conflict);
+        expect(await db.select(db.syncQueue).get(), hasLength(1));
+      });
+    });
+
     test(
       'a status change can be kept while the server is where it starts',
       () async {
