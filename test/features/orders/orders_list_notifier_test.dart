@@ -1,12 +1,12 @@
 import 'dart:async';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:field_orders/features/orders/presentation/orders_list_notifier.dart';
 import 'package:field_orders/features/orders/presentation/orders_search_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,32 +17,29 @@ class _MockOrdersRepository extends Mock implements OrdersRepository {}
 
 class _MockSyncEngine extends Mock implements SyncEngine {}
 
-Order _order(String id) {
+OrderSummary _order(String id) {
   final now = DateTime.utc(2026, 12, 4, 10);
-  return Order(
+  return OrderSummary(
     localId: id,
-    serverUuid: id,
     customerUuid: 'customer-1',
     customerName: 'Mercado Bom Preço Ltda',
     status: OrderStatus.draft,
     total: Money.parse('18.90'),
-    version: 1,
     syncStatus: SyncStatus.synced,
     createdAt: now,
-    updatedAt: now,
   );
 }
 
 void main() {
   late _MockOrdersRepository repository;
   final engine = _MockSyncEngine();
-  late StreamController<List<Order>> database;
+  late StreamController<List<OrderSummary>> database;
   late ProviderContainer container;
 
   setUp(() {
     when(() => engine.sync()).thenAnswer((_) async {});
     repository = _MockOrdersRepository();
-    database = StreamController<List<Order>>.broadcast();
+    database = StreamController<List<OrderSummary>>.broadcast();
     when(
       () => repository.watchOrders(
         status: any(named: 'status'),

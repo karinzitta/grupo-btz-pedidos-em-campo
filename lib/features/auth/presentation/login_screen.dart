@@ -104,6 +104,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 32),
               TextFormField(
                 controller: _email,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
                 textInputAction: TextInputAction.next,
@@ -115,6 +116,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _password,
+                autovalidateMode: AutovalidateMode.onUserInteraction,
                 obscureText: true,
                 autofillHints: const [AutofillHints.password],
                 onFieldSubmitted: (_) => _submit(),

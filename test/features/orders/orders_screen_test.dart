@@ -2,13 +2,13 @@ import '../../support/localized_app.dart';
 
 import 'dart:async';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:field_orders/features/orders/presentation/orders_screen.dart';
 import 'package:field_orders/features/orders/presentation/orders_skeleton.dart';
 import 'package:field_orders/features/orders/presentation/sync_banner.dart';
@@ -21,24 +21,21 @@ class _MockOrdersRepository extends Mock implements OrdersRepository {}
 
 class _MockSyncEngine extends Mock implements SyncEngine {}
 
-Order _order(
+OrderSummary _order(
   String name, {
   OrderStatus status = OrderStatus.draft,
   SyncStatus syncStatus = SyncStatus.synced,
   DateTime? createdAt,
 }) {
   final created = createdAt ?? DateTime(2026, 12, 4, 15);
-  return Order(
+  return OrderSummary(
     localId: name,
-    serverUuid: name,
     customerUuid: 'customer-1',
     customerName: name,
     status: status,
     total: Money.parse('18.90'),
-    version: 1,
     syncStatus: syncStatus,
     createdAt: created,
-    updatedAt: created,
   );
 }
 
@@ -55,7 +52,7 @@ void main() {
 
   Future<void> show(
     WidgetTester tester,
-    List<Order> saved, {
+    List<OrderSummary> saved, {
     bool connected = true,
     int pending = 0,
   }) async {
@@ -153,7 +150,7 @@ void main() {
   });
 
   group('search', () {
-    void matching(String term, List<Order> orders) {
+    void matching(String term, List<OrderSummary> orders) {
       when(
         () => repository.watchOrders(
           status: any(named: 'status'),

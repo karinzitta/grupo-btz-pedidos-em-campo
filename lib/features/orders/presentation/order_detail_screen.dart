@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
@@ -11,6 +10,7 @@ import 'package:field_orders/core/widgets/total_row.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/presentation/status_stepper.dart';
 import 'package:field_orders/features/orders/presentation/sync_status_badge.dart';
@@ -78,7 +78,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     };
     final detail = ref.watch(orderDetailProvider(widget.localId));
     final order = detail.value?.order;
-    final items = detail.value?.items ?? const <OrderItem>[];
+    final items = detail.value?.items ?? const <OrderLine>[];
     // The list endpoint has no items, so editing waits for the detail fetch.
     final canEdit =
         order != null &&
@@ -132,7 +132,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
 /// The only forward step the user may take, or null. A conflicted order waits
 /// for its resolution first.
-OrderStatus? _nextStatus(Order order, {required bool isAdmin}) {
+OrderStatus? _nextStatus(OrderSummary order, {required bool isAdmin}) {
   if (order.syncStatus == SyncStatus.conflict) return null;
   return switch (order.status) {
     OrderStatus.draft => OrderStatus.sent,
@@ -149,8 +149,8 @@ class _Content extends StatelessWidget {
     required this.onResolve,
   });
 
-  final Order order;
-  final List<OrderItem> items;
+  final OrderSummary order;
+  final List<OrderLine> items;
   final ApiException? refreshError;
   final VoidCallback onResolve;
 
@@ -257,7 +257,7 @@ class _ItemsCard extends StatelessWidget {
     required this.loadFailed,
   });
 
-  final List<OrderItem> items;
+  final List<OrderLine> items;
   final Money total;
   final bool loadFailed;
 
@@ -343,7 +343,7 @@ class _ConflictNotice extends StatelessWidget {
 class _ItemRow extends StatelessWidget {
   const _ItemRow({required this.item});
 
-  final OrderItem item;
+  final OrderLine item;
 
   @override
   Widget build(BuildContext context) {

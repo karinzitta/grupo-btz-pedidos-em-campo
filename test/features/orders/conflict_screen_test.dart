@@ -1,6 +1,5 @@
 import '../../support/localized_app.dart';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_exception.dart';
@@ -10,6 +9,7 @@ import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_conflict.dart';
 import 'package:field_orders/features/orders/domain/order_snapshot.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:field_orders/features/orders/presentation/conflict_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -26,29 +26,23 @@ class _MockSyncEngine extends Mock implements SyncEngine {}
 OrderDetail _mine() {
   final now = DateTime.utc(2026, 12, 4, 10);
   return OrderDetail(
-    order: Order(
+    order: OrderSummary(
       localId: 'order-1',
-      serverUuid: 'order-1',
       customerUuid: 'customer-1',
       customerName: 'Mercado Bom Preço Ltda',
       notes: 'Mine',
       status: OrderStatus.draft,
       total: Money.parse('94.50'),
-      version: 1,
       syncStatus: SyncStatus.conflict,
       createdAt: now,
-      updatedAt: now,
     ),
     items: [
-      OrderItem(
-        id: 1,
-        orderLocalId: 'order-1',
+      OrderLine(
         productUuid: 'product-1',
         productName: 'Coffee',
         quantity: 5,
         unitPrice: Money.parse('18.90'),
         total: Money.parse('94.50'),
-        position: 1,
       ),
     ],
   );

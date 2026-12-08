@@ -1,7 +1,7 @@
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/network/api_response.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 
 class SnapshotItem {
   const SnapshotItem({
@@ -40,7 +40,7 @@ class OrderSnapshot {
     ],
   );
 
-  factory OrderSnapshot.fromLocal(Order order, List<OrderItem> items) =>
+  factory OrderSnapshot.fromLocal(OrderSummary order, List<OrderLine> items) =>
       OrderSnapshot(
         customerName: order.customerName,
         status: order.status,

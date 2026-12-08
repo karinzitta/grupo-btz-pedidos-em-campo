@@ -1,10 +1,10 @@
 import 'dart:async';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/database/enums.dart';
 import 'package:field_orders/core/network/api_exception.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:field_orders/features/orders/presentation/orders_search_notifier.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -19,7 +19,7 @@ class OrdersListState {
   });
 
   /// Null until the database has answered.
-  final List<Order>? orders;
+  final List<OrderSummary>? orders;
   final bool hasMore;
   final bool fetching;
   final ApiException? error;
@@ -35,7 +35,7 @@ class OrdersListState {
   bool get isEmpty => (orders?.isEmpty ?? false) && !fetching && error == null;
 
   OrdersListState copyWith({
-    List<Order>? orders,
+    List<OrderSummary>? orders,
     bool? hasMore,
     bool? fetching,
     ApiException? error,
@@ -57,7 +57,7 @@ class OrdersList extends _$OrdersList {
   @override
   OrdersListState build(OrderStatus? status) {
     final repository = ref.watch(ordersRepositoryProvider);
-    StreamSubscription<List<Order>>? subscription;
+    StreamSubscription<List<OrderSummary>>? subscription;
     void watch(String search) {
       subscription?.cancel();
       subscription = repository

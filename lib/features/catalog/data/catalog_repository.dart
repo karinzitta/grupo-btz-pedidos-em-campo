@@ -6,6 +6,7 @@ import 'package:field_orders/core/network/api_client.dart';
 import 'package:field_orders/core/network/api_client_provider.dart';
 import 'package:field_orders/core/network/api_response.dart';
 import 'package:field_orders/features/auth/domain/auth_state.dart';
+import 'package:field_orders/features/catalog/domain/catalog_entry.dart';
 import 'package:field_orders/features/auth/presentation/auth_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -20,18 +21,27 @@ class CatalogRepository {
   final ApiClient _api;
   final AppDatabase _db;
 
-  Stream<List<Customer>> watchCustomers() {
+  Stream<List<CatalogCustomer>> watchCustomers() {
     final query = _db.select(_db.customers)
       ..orderBy([(c) => OrderingTerm.asc(c.name)]);
-    return query.watch();
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows) CatalogCustomer(uuid: row.uuid, name: row.name),
+      ],
+    );
   }
 
   /// Inactive products stay cached but cannot go into a new order.
-  Stream<List<Product>> watchActiveProducts() {
+  Stream<List<CatalogProduct>> watchActiveProducts() {
     final query = _db.select(_db.products)
       ..where((p) => p.active.equals(true))
       ..orderBy([(p) => OrderingTerm.asc(p.name)]);
-    return query.watch();
+    return query.watch().map(
+      (rows) => [
+        for (final row in rows)
+          CatalogProduct(uuid: row.uuid, name: row.name, price: row.price),
+      ],
+    );
   }
 
   /// Fetches both lists before writing anything, so a failure halfway keeps the
@@ -99,11 +109,11 @@ CatalogRepository catalogRepository(Ref ref) => CatalogRepository(
 
 // Written by hand: the generator cannot see the row classes that drift
 // generates, so it cannot resolve these return types.
-final customersProvider = StreamProvider.autoDispose<List<Customer>>(
+final customersProvider = StreamProvider.autoDispose<List<CatalogCustomer>>(
   (ref) => ref.watch(catalogRepositoryProvider).watchCustomers(),
 );
 
-final activeProductsProvider = StreamProvider.autoDispose<List<Product>>(
+final activeProductsProvider = StreamProvider.autoDispose<List<CatalogProduct>>(
   (ref) => ref.watch(catalogRepositoryProvider).watchActiveProducts(),
 );
 

@@ -1,16 +1,19 @@
 import 'dart:async';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/widgets/action_bar.dart';
 import 'package:field_orders/core/widgets/section_label.dart';
 import 'package:field_orders/core/widgets/total_row.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
+import 'package:field_orders/features/catalog/domain/catalog_entry.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
+import 'package:field_orders/features/orders/presentation/order_form_fields.dart';
+import 'package:field_orders/features/orders/presentation/order_form_item.dart';
+import 'package:field_orders/features/orders/presentation/order_form_item_card.dart';
 import 'package:field_orders/l10n/l10n.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -18,9 +21,6 @@ import 'package:material_ui/material_ui.dart';
 // What the API accepts in one order.
 const _maxItems = 100;
 const _maxNotesLength = 1000;
-const _maxQuantity = 9999;
-
-const _quantityFieldWidth = 72.0;
 
 /// Creates an order, or edits the one at [localId].
 class OrderFormScreen extends ConsumerWidget {
@@ -68,22 +68,6 @@ class OrderFormScreen extends ConsumerWidget {
   }
 }
 
-class _ProductOption {
-  const _ProductOption(this.uuid, this.name, this.price);
-
-  final String uuid;
-  final String name;
-  final Money price;
-}
-
-class _ItemRow {
-  _ItemRow({this.productUuid, int quantity = 1})
-    : quantity = TextEditingController(text: '$quantity');
-
-  String? productUuid;
-  final TextEditingController quantity;
-}
-
 class _OrderForm extends ConsumerStatefulWidget {
   const _OrderForm({
     required this.initial,
@@ -92,8 +76,8 @@ class _OrderForm extends ConsumerStatefulWidget {
   });
 
   final OrderDetail? initial;
-  final List<Customer> customers;
-  final List<Product> products;
+  final List<CatalogCustomer> customers;
+  final List<CatalogProduct> products;
 
   @override
   ConsumerState<_OrderForm> createState() => _OrderFormState();
@@ -102,8 +86,8 @@ class _OrderForm extends ConsumerStatefulWidget {
 class _OrderFormState extends ConsumerState<_OrderForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _notes;
-  late final List<_ItemRow> _rows;
-  late final Map<String, _ProductOption> _options;
+  late final List<OrderItemRow> _rows;
+  late final Map<String, ProductOption> _options;
   String? _customerUuid;
   var _saving = false;
   var _saveFailed = false;
@@ -115,20 +99,20 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
     _notes = TextEditingController(text: initial?.order.notes);
     _customerUuid = initial?.order.customerUuid;
     _rows = [
-      for (final item in initial?.items ?? const <OrderItem>[])
-        _ItemRow(productUuid: item.productUuid, quantity: item.quantity),
-      if (initial == null) _ItemRow(),
+      for (final item in initial?.items ?? const <OrderLine>[])
+        OrderItemRow(productUuid: item.productUuid, quantity: item.quantity),
+      if (initial == null) OrderItemRow(),
     ];
     _options = {
       // A product deactivated since the order was made still has to show up.
-      for (final item in initial?.items ?? const <OrderItem>[])
-        item.productUuid: _ProductOption(
+      for (final item in initial?.items ?? const <OrderLine>[])
+        item.productUuid: ProductOption(
           item.productUuid,
           item.productName,
           item.unitPrice,
         ),
       for (final product in widget.products)
-        product.uuid: _ProductOption(product.uuid, product.name, product.price),
+        product.uuid: ProductOption(product.uuid, product.name, product.price),
     };
   }
 
@@ -206,7 +190,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
               children: [
-                _CustomerField(
+                CustomerField(
                   customers: widget.customers,
                   value: _customerUuid,
                   onChanged: (value) => setState(() => _customerUuid = value),
@@ -218,7 +202,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                   Padding(
                     key: ObjectKey(row),
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _ItemCard(
+                    child: OrderItemCard(
                       row: row,
                       options: _options,
                       onChanged: () => setState(() {}),
@@ -232,7 +216,7 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
                 OutlinedButton.icon(
                   onPressed: _rows.length >= _maxItems
                       ? null
-                      : () => setState(() => _rows.add(_ItemRow())),
+                      : () => setState(() => _rows.add(OrderItemRow())),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                     foregroundColor: theme.colorScheme.primary,
@@ -277,207 +261,6 @@ class _OrderFormState extends ConsumerState<_OrderForm> {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ItemCard extends StatelessWidget {
-  const _ItemCard({
-    required this.row,
-    required this.options,
-    required this.onChanged,
-    required this.onRemove,
-  });
-
-  final _ItemRow row;
-  final Map<String, _ProductOption> options;
-  final VoidCallback onChanged;
-  final VoidCallback? onRemove;
-
-  int? get _quantity => int.tryParse(row.quantity.text);
-
-  void _step(int by) {
-    row.quantity.text = '${((_quantity ?? 1) + by).clamp(1, _maxQuantity)}';
-    onChanged();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final option = options[row.productUuid];
-    final quantity = _quantity;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 8,
-          children: [
-            _ProductField(row: row, options: options, onChanged: onChanged),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                IconButton(
-                  tooltip: context.l10n.decreaseQuantity,
-                  icon: const Icon(Icons.remove),
-                  style: _stepStyle(theme),
-                  onPressed: (quantity ?? 1) > 1 ? () => _step(-1) : null,
-                ),
-                _QuantityField(controller: row.quantity, onChanged: onChanged),
-                IconButton(
-                  tooltip: context.l10n.increaseQuantity,
-                  icon: const Icon(Icons.add),
-                  style: _stepStyle(theme),
-                  onPressed: (quantity ?? 1) < _maxQuantity
-                      ? () => _step(1)
-                      : null,
-                ),
-                const Spacer(),
-                if (option != null && quantity != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 12),
-                    child: Text(
-                      context.money(option.price.times(quantity)),
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                IconButton(
-                  tooltip: context.l10n.removeItem,
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: onRemove,
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  ButtonStyle _stepStyle(ThemeData theme) => IconButton.styleFrom(
-    minimumSize: const Size.square(44),
-    foregroundColor: theme.colorScheme.onSurface,
-    backgroundColor: theme.colorScheme.surface,
-    side: BorderSide(color: theme.colorScheme.outlineVariant),
-  );
-}
-
-class _CustomerField extends StatelessWidget {
-  const _CustomerField({
-    required this.customers,
-    required this.value,
-    required this.onChanged,
-  });
-
-  final List<Customer> customers;
-  final String? value;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return DropdownButtonFormField<String>(
-      initialValue: value,
-      isExpanded: true,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      decoration: InputDecoration(labelText: context.l10n.customer),
-      items: [
-        for (final customer in customers)
-          DropdownMenuItem(
-            value: customer.uuid,
-            child: Text(customer.name, overflow: TextOverflow.ellipsis),
-          ),
-      ],
-      onChanged: onChanged,
-      validator: (value) => value == null ? context.l10n.chooseCustomer : null,
-    );
-  }
-}
-
-class _ProductField extends StatelessWidget {
-  const _ProductField({
-    required this.row,
-    required this.options,
-    required this.onChanged,
-  });
-
-  final _ItemRow row;
-  final Map<String, _ProductOption> options;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return DropdownButtonFormField<String>(
-      initialValue: row.productUuid,
-      isExpanded: true,
-      autovalidateMode: AutovalidateMode.onUserInteraction,
-      decoration: InputDecoration(labelText: context.l10n.product),
-      // The closed field has little room, so it shows the name only;
-      // the open menu adds the price under it.
-      selectedItemBuilder: (context) => [
-        for (final option in options.values)
-          Text(option.name, overflow: TextOverflow.ellipsis),
-      ],
-      items: [
-        for (final option in options.values)
-          DropdownMenuItem(
-            value: option.uuid,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(option.name, overflow: TextOverflow.ellipsis),
-                Text(
-                  context.money(option.price),
-                  style: theme.textTheme.bodySmall,
-                ),
-              ],
-            ),
-          ),
-      ],
-      onChanged: (value) {
-        row.productUuid = value;
-        onChanged();
-      },
-      validator: (value) => value == null ? context.l10n.chooseProduct : null,
-    );
-  }
-}
-
-class _QuantityField extends StatelessWidget {
-  const _QuantityField({required this.controller, required this.onChanged});
-
-  final TextEditingController controller;
-  final VoidCallback onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: _quantityFieldWidth,
-      child: TextFormField(
-        controller: controller,
-        autovalidateMode: AutovalidateMode.onUserInteraction,
-        textAlign: TextAlign.center,
-        decoration: InputDecoration(
-          labelText: context.l10n.quantityShort,
-          isDense: true,
-          contentPadding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        ),
-        keyboardType: TextInputType.number,
-        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-        onChanged: (_) => onChanged(),
-        validator: (value) {
-          final quantity = int.tryParse(value ?? '');
-          if (quantity == null || quantity < 1) {
-            return context.l10n.quantityMin;
-          }
-          return quantity > _maxQuantity
-              ? context.l10n.quantityMax(_maxQuantity)
-              : null;
-        },
       ),
     );
   }

@@ -11,6 +11,7 @@ import 'package:field_orders/core/network/api_response.dart';
 import 'package:field_orders/core/network/api_routes.dart';
 import 'package:field_orders/core/sync/retry_delay.dart';
 import 'package:field_orders/features/orders/data/orders_store.dart';
+import 'package:field_orders/features/orders/data/sent_create_finder.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'order_sync_queue.g.dart';
@@ -24,17 +25,11 @@ class OrderSyncQueue {
     this._now = DateTime.now,
   });
 
-  /// The largest page the API serves.
-  static const _maxPageSize = 100;
-
-  /// How far the device clock may be ahead of the server's, when deciding
-  /// whether an order on the server is older than the one being sent.
-  static const _clockSkew = Duration(minutes: 10);
-
   final ApiClient _api;
   final AppDatabase _db;
   final OrdersStore _store;
   final DateTime Function() _now;
+  late final _finder = SentCreateFinder(api: _api, db: _db);
 
   /// Sends what is due, oldest first, until something fails for a reason that
   /// affects every order (offline, rate limit, server down, signed out). A
@@ -164,7 +159,7 @@ class OrderSyncQueue {
     final found =
         operation.operation == SyncOperation.create &&
             operation.sendingSince != null
-        ? await _findSentCreate(order, body)
+        ? await _finder.find(order, body)
         : null;
     final ApiResponse response;
     if (found != null) {
@@ -216,54 +211,6 @@ class OrderSyncQueue {
       body: {...body, 'version': order.version},
     ),
   };
-
-  /// Looks for the order a previous, unanswered create may have made. The list
-  /// is newest first, so it stops at the first order older than the local one.
-  /// An order already linked to a local one is somebody else's.
-  Future<Json?> _findSentCreate(Order order, Json sent) async {
-    final earliest = order.createdAt.subtract(_clockSkew);
-    final claimed = {
-      for (final o in await _db.select(_db.orders).get()) ?o.serverUuid,
-    };
-    for (var page = 1; ; page++) {
-      final response = await _api.get(
-        ordersPath,
-        query: {
-          'page': page,
-          'per_page': _maxPageSize,
-          'customer_uuid': sent['customer_uuid'],
-        },
-      );
-      for (final row in response.list) {
-        if (DateTime.parse(row['created_at']! as String).isBefore(earliest)) {
-          return null;
-        }
-        final uuid = row['uuid']! as String;
-        if (claimed.contains(uuid) || !_sameNotes(row, sent)) continue;
-        final Json detail;
-        try {
-          detail = (await _api.get('$ordersPath/$uuid')).object;
-        } on NotFoundException {
-          continue;
-        }
-        if (_sameItems(detail, sent)) return detail;
-      }
-      if (!(response.meta?.hasNextPage ?? false)) return null;
-    }
-  }
-
-  bool _sameNotes(Json server, Json sent) =>
-      ((server['notes'] as String?) ?? '').trim() ==
-      ((sent['notes'] as String?) ?? '').trim();
-
-  bool _sameItems(Json server, Json sent) {
-    List<String> keys(List<Object?> items) => [
-      for (final item in items.cast<Json>())
-        '${item['product_uuid']}:${item['quantity']}',
-    ]..sort();
-    return keys(server['items'] as List<Object?>? ?? const []).join(',') ==
-        keys(sent['items']! as List<Object?>).join(',');
-  }
 
   /// The server's answer describes the order before the operations still in
   /// the queue, so what they will change is put back.

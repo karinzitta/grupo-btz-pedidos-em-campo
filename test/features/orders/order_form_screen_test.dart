@@ -1,10 +1,10 @@
 import '../../support/localized_app.dart';
 
-import 'package:field_orders/core/database/app_database.dart';
 import 'package:field_orders/core/money.dart';
 import 'package:field_orders/core/sync/sync_engine.dart';
 import 'package:field_orders/core/widgets/action_bar.dart';
 import 'package:field_orders/features/catalog/data/catalog_repository.dart';
+import 'package:field_orders/features/catalog/domain/catalog_entry.dart';
 import 'package:field_orders/features/orders/data/orders_repository.dart';
 import 'package:field_orders/features/orders/data/sync_engine_provider.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
@@ -36,8 +36,8 @@ void main() {
 
   Future<void> openForm(
     WidgetTester tester, {
-    List<Customer> customers = const [],
-    List<Product> products = const [],
+    List<CatalogCustomer> customers = const [],
+    List<CatalogProduct> products = const [],
   }) async {
     final router = GoRouter(
       routes: [
@@ -68,20 +68,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  const customer = Customer(
+  const customer = CatalogCustomer(
     uuid: 'customer-1',
     name: 'Mercado Bom Preço Ltda',
-    document: '12.345.678/0001-90',
-    city: 'São Paulo',
-    state: 'SP',
   );
-  final coffee = Product(
+  final coffee = CatalogProduct(
     uuid: 'product-1',
-    sku: 'COF-1',
     name: 'Coffee',
-    unit: 'UN',
     price: Money.parse('18.90'),
-    active: true,
   );
 
   testWidgets('says when the catalog has not been downloaded yet', (

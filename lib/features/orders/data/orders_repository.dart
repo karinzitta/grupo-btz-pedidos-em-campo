@@ -8,19 +8,14 @@ import 'package:field_orders/core/network/api_client.dart';
 import 'package:field_orders/core/network/api_client_provider.dart';
 import 'package:field_orders/core/network/api_response.dart';
 import 'package:field_orders/core/network/api_routes.dart';
+import 'package:field_orders/features/orders/data/order_mappers.dart';
 import 'package:field_orders/features/orders/data/orders_store.dart';
 import 'package:field_orders/features/orders/domain/order_draft.dart';
+import 'package:field_orders/features/orders/domain/order_summary.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:uuid/uuid.dart';
 
 part 'orders_repository.g.dart';
-
-class OrderDetail {
-  const OrderDetail({required this.order, required this.items});
-
-  final Order order;
-  final List<OrderItem> items;
-}
 
 /// Reads and writes orders on the device, and pulls them from the server. What
 /// goes back to the server is `OrderSyncQueue`'s job.
@@ -41,7 +36,10 @@ class OrdersRepository {
 
   /// [search] matches the customer name. It only sees orders already on the
   /// device, and SQLite folds the case of ASCII letters only.
-  Stream<List<Order>> watchOrders({OrderStatus? status, String search = ''}) {
+  Stream<List<OrderSummary>> watchOrders({
+    OrderStatus? status,
+    String search = '',
+  }) {
     final query = _db.select(_db.orders)
       ..orderBy([(o) => OrderingTerm.desc(o.createdAt)]);
     if (status != null) query.where((o) => o.status.equalsValue(status));
@@ -53,7 +51,9 @@ class OrdersRepository {
       );
       query.where((o) => o.customerName.like('%$escaped%', escapeChar: r'\'));
     }
-    return query.watch();
+    return query.watch().map(
+      (rows) => [for (final row in rows) row.toSummary()],
+    );
   }
 
   /// Orders with changes the server has not accepted yet. A conflicted order is
@@ -115,8 +115,11 @@ class OrdersRepository {
     return query.watch().map((rows) {
       if (rows.isEmpty) return null;
       return OrderDetail(
-        order: rows.first.readTable(_db.orders),
-        items: [for (final row in rows) ?row.readTableOrNull(_db.orderItems)],
+        order: rows.first.readTable(_db.orders).toSummary(),
+        items: [
+          for (final row in rows)
+            ?row.readTableOrNull(_db.orderItems)?.toLine(),
+        ],
       );
     });
   }
